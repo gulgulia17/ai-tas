@@ -531,6 +531,7 @@ def generate_sql_from_schema(
         "- Constrain the query between the given datetimes using the appropriate date column(s).\n"
         "  • For dbo.ods_tmsdata_revenue use [date].\n"
         "  • For dbo.daily_transaction_final use transaction_date_time.\n"
+        "  • For [sap_prod].[dbo].[COP_WSL_BUDGET_UNI] use [Date].\n"
         "- Honour explicit SPV/plaza filters from the user.\n"
         f"{limit_guideline}"
         "- Use TRY_CONVERT when aggregating numeric values stored as text.\n"

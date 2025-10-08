@@ -306,6 +306,110 @@
       "defaults": {
         "time_window": "current_fiscal_year"
       }
+    },
+    {
+      "id": "cop_total_operational_cost",
+      "description": "Summarise total actual versus budgeted operational costs by fiscal year.",
+      "match_phrases": [
+        "total operational cost",
+        "total cost of operations",
+        "overall operational cost",
+        "compare cost of operations",
+        "cost of operations between"
+      ],
+      "sql_template": "SELECT\n    [Fiscal Year] AS fiscal_year,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) AS total_actual,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS total_budget,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) - SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS variance_amount\nFROM [sap_prod].[dbo].[COP_WSL_BUDGET_UNI]\nWHERE [Date] >= '{start_datetime}'\n  AND [Date] <= '{end_datetime}'\nGROUP BY [Fiscal Year]\nORDER BY [Fiscal Year];",
+      "defaults": {
+        "time_window": "current_fiscal_year"
+      }
+    },
+    {
+      "id": "cop_admin_expense_month",
+      "description": "Track actual versus budget for admin-related expenses in the selected window.",
+      "match_phrases": [
+        "admin expenses",
+        "administrative expenses",
+        "admin spend",
+        "admin expense september",
+        "admin cost"
+      ],
+      "sql_template": "SELECT\n    [Fiscal Year] AS fiscal_year,\n    [Month] AS month_label,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) AS actual_spend,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS budget_spend,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) - SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS variance_amount\nFROM [sap_prod].[dbo].[COP_WSL_BUDGET_UNI]\nWHERE [Date] >= '{start_datetime}'\n  AND [Date] <= '{end_datetime}'\n  AND ([Main Group] LIKE '%Admin%' OR [Sub Group] LIKE '%Admin%')\nGROUP BY [Fiscal Year], [Month]\nORDER BY MIN([Date]);",
+      "defaults": {
+        "time_window": "current_fiscal_year"
+      }
+    },
+    {
+      "id": "cop_actual_vs_budget_by_main_group",
+      "description": "Compare actual versus budget spend for each main cost group.",
+      "match_phrases": [
+        "main group actual vs budget",
+        "cost head actual vs budget",
+        "main group cost comparison",
+        "actual vs budget by main group"
+      ],
+      "sql_template": "SELECT\n    [Main Group] AS main_group,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) AS actual_spend,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS budget_spend,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) - SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS variance_amount\nFROM [sap_prod].[dbo].[COP_WSL_BUDGET_UNI]\nWHERE [Date] >= '{start_datetime}'\n  AND [Date] <= '{end_datetime}'\nGROUP BY [Main Group]\nORDER BY actual_spend DESC;",
+      "defaults": {
+        "time_window": "current_fiscal_year"
+      }
+    },
+    {
+      "id": "cop_highest_travel_expense_month",
+      "description": "Identify the month with the highest travel-related spend.",
+      "match_phrases": [
+        "highest travel expense",
+        "travel expense month",
+        "travel cost highest month",
+        "max travel expense"
+      ],
+      "sql_template": "SELECT TOP 1\n    [Fiscal Year] AS fiscal_year,\n    [Month] AS month_label,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) AS travel_actual,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS travel_budget,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) - SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS variance_amount\nFROM [sap_prod].[dbo].[COP_WSL_BUDGET_UNI]\nWHERE [Date] >= '{start_datetime}'\n  AND [Date] <= '{end_datetime}'\n  AND ([Main Group] LIKE '%Travel%' OR [Sub Group] LIKE '%Travel%')\nGROUP BY [Fiscal Year], [Month]\nORDER BY travel_actual DESC;",
+      "defaults": {
+        "time_window": "current_fiscal_year"
+      }
+    },
+    {
+      "id": "cop_actual_vs_budget_by_sub_group",
+      "description": "Compare actual versus budget spend for each sub group.",
+      "match_phrases": [
+        "sub group cost",
+        "subgroup budget vs actual",
+        "civil maintenance budget vs actual",
+        "electrical maintenance budget vs actual",
+        "sub group actual vs budget"
+      ],
+      "sql_template": "SELECT\n    [Sub Group] AS sub_group,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) AS actual_spend,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS budget_spend,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) - SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS variance_amount\nFROM [sap_prod].[dbo].[COP_WSL_BUDGET_UNI]\nWHERE [Date] >= '{start_datetime}'\n  AND [Date] <= '{end_datetime}'\nGROUP BY [Sub Group]\nORDER BY actual_spend DESC;",
+      "defaults": {
+        "time_window": "current_fiscal_year"
+      }
+    },
+    {
+      "id": "cop_spv_nature_vs_budget",
+      "description": "Break out budget versus actual spend by SPV and main group nature.",
+      "match_phrases": [
+        "spv nature budget vs actual",
+        "spv nature wise",
+        "spv main group budget vs actual",
+        "spv wise nature",
+        "spv nature cost"
+      ],
+      "sql_template": "SELECT\n    [VERNA] AS spv,\n    [Main Group] AS main_group,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) AS actual_spend,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS budget_spend,\n    SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) - SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS variance_amount\nFROM [sap_prod].[dbo].[COP_WSL_BUDGET_UNI]\nWHERE [Date] >= '{start_datetime}'\n  AND [Date] <= '{end_datetime}'\nGROUP BY [VERNA], [Main Group]\nORDER BY spv, main_group;",
+      "defaults": {
+        "time_window": "current_fiscal_year"
+      }
+    },
+    {
+      "id": "cop_spv_period_vs_ytd",
+      "description": "Provide SPV level actual versus budget for the selected window and fiscal year to date.",
+      "match_phrases": [
+        "spv wise budget vs actual",
+        "spv wise ytd",
+        "spv budget vs actual period and ytd",
+        "spv budget vs actual ytd",
+        "spv ytd vs period",
+        "spv wise cost"
+      ],
+      "sql_template": "WITH fiscal_bounds AS (\n    SELECT\n        CASE\n            WHEN MONTH(CONVERT(date, '{end_datetime}')) < 4 THEN DATEFROMPARTS(YEAR(CONVERT(date, '{end_datetime}')) - 1, 4, 1)\n            ELSE DATEFROMPARTS(YEAR(CONVERT(date, '{end_datetime}')), 4, 1)\n        END AS fy_start,\n        CONVERT(date, '{end_datetime}') AS fy_end\n),\nperiod_data AS (\n    SELECT\n        [VERNA] AS spv,\n        SUM(TRY_CONVERT(DECIMAL(18, 2), [Actual])) AS period_actual,\n        SUM(TRY_CONVERT(DECIMAL(18, 2), [Budget])) AS period_budget\n    FROM [sap_prod].[dbo].[COP_WSL_BUDGET_UNI]\n    WHERE [Date] >= '{start_datetime}'\n      AND [Date] <= '{end_datetime}'\n    GROUP BY [VERNA]\n),\nytd_data AS (\n    SELECT\n        d.[VERNA] AS spv,\n        SUM(TRY_CONVERT(DECIMAL(18, 2), d.[Actual])) AS ytd_actual,\n        SUM(TRY_CONVERT(DECIMAL(18, 2), d.[Budget])) AS ytd_budget\n    FROM [sap_prod].[dbo].[COP_WSL_BUDGET_UNI] AS d\n    CROSS JOIN fiscal_bounds AS b\n    WHERE d.[Date] >= b.fy_start\n      AND d.[Date] <= b.fy_end\n    GROUP BY d.[VERNA]\n)\nSELECT\n    COALESCE(p.spv, y.spv) AS spv,\n    COALESCE(p.period_actual, 0) AS period_actual,\n    COALESCE(p.period_budget, 0) AS period_budget,\n    COALESCE(y.ytd_actual, 0) AS ytd_actual,\n    COALESCE(y.ytd_budget, 0) AS ytd_budget\nFROM period_data AS p\nFULL OUTER JOIN ytd_data AS y\n    ON p.spv = y.spv\nORDER BY COALESCE(p.period_actual, 0) DESC;",
+      "defaults": {
+        "time_window": "current_fiscal_year"
+      }
     }
   ]
 }

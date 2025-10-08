@@ -193,6 +193,28 @@
       ],
       "primary_key": [],
       "foreign_keys": []
+    },
+    {
+      "schema": "sap_prod.dbo",
+      "name": "COP_WSL_BUDGET_UNI",
+      "type": "BASE TABLE",
+      "description": "Budget versus actual cost of operations by SPV, cost object, and cost grouping.",
+      "columns": [
+        {"name": "Date", "data_type": "date", "is_nullable": true, "description": "Posting date for the cost entry"},
+        {"name": "Month", "data_type": "nvarchar", "is_nullable": true, "description": "Accounting period month label"},
+        {"name": "Fiscal Year", "data_type": "int", "is_nullable": true, "description": "Fiscal year of the posting"},
+        {"name": "RCLNT", "data_type": "nvarchar", "is_nullable": true, "description": "SAP client code"},
+        {"name": "RBUKRS", "data_type": "nvarchar", "is_nullable": true, "description": "Company code"},
+        {"name": "POSKI", "data_type": "nvarchar", "is_nullable": true, "description": "Cost object or posting key"},
+        {"name": "VERNA", "data_type": "nvarchar", "is_nullable": true, "description": "SPV or project identifier"},
+        {"name": "POST1", "data_type": "nvarchar", "is_nullable": true, "description": "Detailed project or asset name"},
+        {"name": "Main Group", "data_type": "nvarchar", "is_nullable": true, "description": "High-level cost head (Admin, Operations, etc.)"},
+        {"name": "Sub Group", "data_type": "nvarchar", "is_nullable": true, "description": "Detailed cost category"},
+        {"name": "Actual", "data_type": "numeric", "is_nullable": true, "description": "Actual spend amount (INR)"},
+        {"name": "Budget", "data_type": "numeric", "is_nullable": true, "description": "Budgeted spend amount (INR)"}
+      ],
+      "primary_key": [],
+      "foreign_keys": []
     }
   ]
 }
