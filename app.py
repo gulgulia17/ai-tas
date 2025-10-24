@@ -324,10 +324,13 @@ def derive_chart_from_rows(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any
 def run_sql_rag(question: str) -> Tuple[str, Optional[Dict[str, Any]]]:
     db = get_db()
     session_id = session.get("current_session_id")
+
+    # 1) Conversation tail (for LLM memory)
     conversation = get_recent_messages_for_context(db, session_id) if session_id else []
     time_context = build_time_context()
 
-    previous_route: Optional[Dict[str, Any]] = None
+    # 2) Pull previous AI metadata -> pass as synthetic context so LLM can resolve follow-ups
+    previous_context: Optional[Dict[str, Any]] = None
     if session_id:
         last_ai = db.execute(
             """
@@ -342,87 +345,123 @@ def run_sql_rag(question: str) -> Tuple[str, Optional[Dict[str, Any]]]:
         if last_ai and last_ai["metadata"]:
             try:
                 meta_payload = json.loads(last_ai["metadata"])
+                if isinstance(meta_payload, dict):
+                    # our new sql_rag returns metadata.query_context
+                    previous_context = meta_payload.get("query_context")
             except json.JSONDecodeError:
-                meta_payload = None
-            if isinstance(meta_payload, dict):
-                query_id = meta_payload.get("query_id")
-                if query_id:
-                    previous_route = {
-                        "query_id": query_id,
-                        "top": meta_payload.get("limit") or meta_payload.get("top"),
-                        "start_datetime": meta_payload.get("resolved_start_datetime"),
-                        "end_datetime": meta_payload.get("resolved_end_datetime"),
-                    }
+                previous_context = None
 
+    # 3) Add a lightweight synthetic AI message with previous_context (so LLM can read it from conversation)
+    if previous_context:
+        try:
+            conversation = conversation + [
+                ("ai", json.dumps({"query_context": previous_context}, ensure_ascii=False))
+            ]
+        except Exception:
+            # best-effort only; ignore if any serialization error occurs
+            pass
+
+    # 4) Prompt classification (keep small-talk/out-of-scope paths as-is)
     prompt_type, detail = classify_prompt(question)
     if prompt_type == "empty":
         return ("Please enter a question so I can help with TAS analytics.", None)
+    if prompt_type == "small_talk":
+        return (respond_small_talk(detail, time_context), None)
+    if prompt_type == "out_of_scope":
+        return ("I'm focused on TAS analytics (traffic, revenue, exemptions, costs). Could you rephrase your question with those in mind?", None)
 
+    # 5) Call the free-form SQL RAG
     try:
         result = sql_rag_run(
             question,
             conversation=conversation,
             time_context=time_context,
-            previous_route=previous_route,
+            previous_route=previous_context,  # kept for compatibility
         )
     except Exception as exc:  # noqa: BLE001
         app.logger.exception("SQL RAG execution failed: %s", exc)
         result = {"status": "error", "message": str(exc)}
 
-    if not isinstance(result, dict):
-        return ("I couldn't process that request right now.", None)
+    # --- Handle modes ------------------------------------------------------
 
-    if result.get("mode") == "small_talk":
+    # 5a) Clarify mode: ask follow-up with options
+    if isinstance(result, dict) and result.get("status") == "clarify":
+        q_text = result.get("question") or "Please clarify your request."
+        opts = result.get("options") or []
+        missing = result.get("missing_slots") or []
+        slots_so_far = result.get("slots") or {}
+
+        # message text to display + metadata to help FE render quick buttons
+        answer_text = q_text
+        if opts:
+            # small inline hint — UI will also show buttons using metadata
+            answer_text += "\n\n" + " / ".join(f"[{o}]" for o in opts)
+
+        metadata = {
+            "clarify": {
+                "question": q_text,
+                "options": opts,
+                "missing_slots": missing,
+                "slots_so_far": slots_so_far,
+            }
+        }
+        return answer_text, metadata
+
+    # 5b) Small talk pass-through from model
+    if isinstance(result, dict) and result.get("mode") == "small_talk":
         return result.get("answer", "Hello!"), None
 
-    if result.get("status") != "ok":
-        message = result.get("message") or "I couldn't find data for that just now."
-        return (message, None)
+    # 5c) Error
+    if not isinstance(result, dict) or result.get("status") != "ok":
+        message = (result.get("message") if isinstance(result, dict) else None) or \
+                  "I couldn't find data for that just now."
+        return message, None
 
+    # 6) Success — normalise payload to our UI metadata
     rows = result.get("rows")
     sanitized_rows = result.get("sanitized_rows") if isinstance(result.get("sanitized_rows"), list) else None
     answer = result.get("answer")
     sql_used = result.get("sql")
     notes = result.get("notes")
+    meta_from_model = result.get("metadata") if isinstance(result.get("metadata"), dict) else {}
 
     display_rows = sanitized_rows if sanitized_rows is not None else rows
-
     if not display_rows:
         message = result.get("message") or "I couldn't find data for that just now."
         return (message, None)
 
+    # Prefer model-provided serializable rows; else format locally
     if sanitized_rows is not None:
         serializable_rows = sanitized_rows
     else:
         serializable_rows = [format_for_metadata(row) for row in rows or []]
 
+    # columns/chart from model if present, else build here
+    columns = meta_from_model.get("columns")
+    if not columns and serializable_rows:
+        columns = build_column_definitions(list(serializable_rows[0].keys()))
+
     metadata: Dict[str, Any] = {}
-    metadata["query_id"] = result.get("query_id")
-    metadata["limit"] = result.get("limit")
-    metadata["resolved_start_datetime"] = result.get("resolved_start_datetime")
-    metadata["resolved_end_datetime"] = result.get("resolved_end_datetime")
-    metadata["previous_start_datetime"] = result.get("previous_start_datetime")
-    metadata["previous_end_datetime"] = result.get("previous_end_datetime")
-    if serializable_rows:
-        metadata["rows"] = serializable_rows
-        metadata["columns"] = build_column_definitions(list(serializable_rows[0].keys()))
+    # Carry forward model metadata (includes query_context) so next turn can use it
+    if meta_from_model:
+        metadata.update(meta_from_model)
+
+    # Ensure at least the essentials are present
+    metadata.setdefault("rows", serializable_rows)
+    metadata.setdefault("columns", columns)
+    if "chart" not in metadata:
         chart = derive_chart_from_rows(rows)
         if chart:
             metadata["chart"] = chart
+
+    # Also keep plain fields for older FE bits
     if sql_used:
         metadata["sql"] = sql_used
     if notes:
         metadata["notes"] = notes
 
-    metadata = {
-        key: value
-        for key, value in metadata.items()
-        if value is not None or key in {"rows", "columns", "chart"}
-    }
-
     final_answer = answer or "I hope that helps."
     return final_answer, (metadata or None)
-
 
 # --- Message helpers ------------------------------------------------------
 

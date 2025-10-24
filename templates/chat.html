@@ -111,12 +111,16 @@
                             <span class="font-semibold text-slate-700" x-text="msg.sender === 'user' ? displayName : 'InteriseIQ'"></span>
                             <span class="text-xs" x-text="msg.formatted_timestamp"></span>
                         </div>
+
                         <div class="mt-4 space-y-4 text-sm leading-relaxed text-slate-800">
+                            <!-- Chart (if any) -->
                             <template x-if="msg.metadata && msg.metadata.chart">
                                 <div class="rounded-xl border border-slate-200 bg-white p-4">
                                     <canvas :id="`chart-${msg.id}`" class="h-64 w-full"></canvas>
                                 </div>
                             </template>
+
+                            <!-- Table (if any) -->
                             <template x-if="msg.metadata && msg.metadata.rows && msg.metadata.rows.length">
                                 <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                                     <table class="min-w-full divide-y divide-slate-200 text-xs">
@@ -139,7 +143,35 @@
                                     </table>
                                 </div>
                             </template>
+
+                            <!-- Main message text -->
                             <p class="whitespace-pre-wrap" :class="msg.pending ? 'italic text-slate-400' : ''" x-text="msg.message_text"></p>
+
+                            <!-- Clarify UI: show quick option buttons when LLM asks for clarification -->
+                            <template x-if="msg.sender === 'ai' && msg.metadata && msg.metadata.clarify && (msg.metadata.clarify.options || []).length">
+                                <div class="flex flex-wrap gap-2 pt-1">
+                                    <template x-for="(opt, idx) in msg.metadata.clarify.options" :key="idx">
+                                        <button
+                                            type="button"
+                                            class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+                                            @click="chooseClarify(msg, opt)"
+                                        >
+                                            <span x-text="opt"></span>
+                                        </button>
+                                    </template>
+                                </div>
+                            </template>
+
+                            <!-- Clarify missing slots (chips) -->
+                            <template x-if="msg.sender === 'ai' && msg.metadata && msg.metadata.clarify && (msg.metadata.clarify.missing_slots || []).length">
+                                <div class="flex flex-wrap gap-2 pt-1">
+                                    <template x-for="(slot, idx) in msg.metadata.clarify.missing_slots" :key="'slot-'+idx">
+                                        <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200">
+                                            Missing: <span x-text="slot"></span>
+                                        </span>
+                                    </template>
+                                </div>
+                            </template>
                         </div>
                     </article>
                 </template>
@@ -252,6 +284,7 @@
             profileFeedback: '',
             pendingUserId: null,
             pendingAiId: null,
+
             init() {
                 this.$watch('messages', () => {
                     this.$nextTick(() => {
@@ -270,6 +303,9 @@
             scrollToBottom() {
                 if (this.$refs.chatContainer) {
                     this.$refs.chatContainer.scrollTop = this.$refs.chatContainer.scrollHeight;
+                } else {
+                    // best effort: scroll main container
+                    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
                 }
             },
             renderCharts() {
@@ -362,6 +398,7 @@
                     })
                     .filter(Boolean);
             },
+
             async send() {
                 const text = this.messageText.trim();
                 if (!text || this.isSending) {
@@ -449,6 +486,17 @@
                     this.isSending = false;
                 }
             },
+
+            // QUICK CLARIFY: user taps an option and we auto-send it as a message
+            async chooseClarify(sourceMsg, optionText) {
+                if (!optionText) return;
+                // Optional: prepend a hint so LLM knows this was a clarification choice.
+                // Keeping it simple (just the option) works well because the prior AI message
+                // contains the clarify question + options in context.
+                this.messageText = String(optionText);
+                await this.send();
+            },
+
             openProfileModal() {
                 this.profileForm.full_name = this.displayName || '';
                 this.profileForm.username = this.userName || '';
