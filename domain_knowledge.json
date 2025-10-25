@@ -1,0 +1,70 @@
+{
+  "business_metrics": [
+    {
+      "name": "Total Revenue",
+      "description": "Gross toll revenue collected across payment modes before penalties.",
+      "formula": "SUM(COALESCE(cash,0) + COALESCE(fastag,0) + COALESCE(others,0) + COALESCE(overload,0) + COALESCE(pass_amount,0) - COALESCE(double_penalty,0))",
+      "tables": ["dbo.ods_tmsdata_revenue", "dbo.daily_transaction_final"],
+      "columns": ["cash", "fastag", "others", "overload", "pass_amount", "double_penalty"],
+      "keywords": ["total revenue", "revenue", "collection", "topline"],
+      "synonyms": ["collections", "toll revenue", "gross revenue"]
+    },
+    {
+      "name": "Net Revenue Variance",
+      "description": "Variance between actual and budgeted revenue in percentage terms.",
+      "formula": "((SUM(actual_revenue) - SUM(budget_revenue)) / NULLIF(SUM(budget_revenue), 0)) * 100",
+      "tables": ["dbo.ods_tmsdata_revenue", "sap_prod.dbo.COP_WSL_BUDGET_UNI"],
+      "columns": ["budget", "cash", "fastag", "others", "overload", "pass_amount"],
+      "keywords": ["variance", "plan vs actual", "budget variance"],
+      "synonyms": ["performance percentage", "plan variance"]
+    },
+    {
+      "name": "Average Daily Traffic",
+      "description": "Average vehicles per day for a project within the requested window.",
+      "formula": "AVG(traffic_volume)",
+      "tables": ["dbo.daily_transaction_final", "dbo.Traffic Trend Summary"],
+      "columns": ["traffic_volume", "transaction_date_time", "project_name"],
+      "keywords": ["traffic", "vehicle count", "avg daily", "throughput"],
+      "synonyms": ["traffic volume", "daily vehicles", "average vehicles"]
+    }
+  ],
+  "dimensions": [
+    {
+      "name": "SPV",
+      "column": "project_name",
+      "table": "dbo.daily_transaction_final",
+      "synonyms": ["project", "concessionaire", "asset"]
+    },
+    {
+      "name": "Plaza",
+      "column": "plaza_name",
+      "table": "dbo.daily_transaction_final",
+      "synonyms": ["toll plaza", "location", "plaza"]
+    },
+    {
+      "name": "Vehicle Class",
+      "column": "vehicle_class",
+      "table": "dbo.daily_transaction_final",
+      "synonyms": ["class", "segment", "vehicle type"]
+    }
+  ],
+  "synonyms": {
+    "revenue": ["collection", "collections", "topline", "earnings"],
+    "traffic": ["vehicles", "volume", "pcu", "throughput"],
+    "variance": ["delta", "difference", "gap"],
+    "exemption": ["free pass", "forced free", "nrc"],
+    "cost": ["opex", "expenditure", "maintenance"]
+  },
+  "golden_queries": [
+    {
+      "name": "Top Performing SPVs",
+      "question": "Which SPVs have the highest revenue variance vs budget?",
+      "sql": "SELECT TOP 5\n    project,\n    SUM(COALESCE(cash,0) + COALESCE(fastag,0) + COALESCE(others,0) + COALESCE(overload,0) + COALESCE(pass_amount,0) - COALESCE(double_penalty,0)) AS actual_revenue,\n    SUM(CAST(budget AS DECIMAL(18,2))) AS budget_revenue\nFROM dbo.ods_tmsdata_revenue\nWHERE [date] BETWEEN @start AND @end\nGROUP BY project\nORDER BY actual_revenue - budget_revenue DESC"
+    },
+    {
+      "name": "Daily Traffic Trend",
+      "question": "Show daily traffic trend for a project in the last 30 days.",
+      "sql": "SELECT\n    CAST(transaction_date_time AS DATE) AS transaction_date,\n    SUM(traffic_volume) AS daily_volume\nFROM dbo.daily_transaction_final\nWHERE project_name = @project\n  AND transaction_date_time BETWEEN @start AND @end\nGROUP BY CAST(transaction_date_time AS DATE)\nORDER BY transaction_date"
+    }
+  ]
+}

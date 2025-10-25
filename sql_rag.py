@@ -43,6 +43,8 @@ client = OpenAI(api_key=OPENAI_API_KEY, base_url=OLLAMA_API_BASE)
 
 BASE_DIR = Path(__file__).resolve().parent
 LOG_FILE = Path(os.getenv("SQL_QUERY_LOG_PATH") or (BASE_DIR / "var" / "query_logs.json"))
+KNOWLEDGE_PATH = Path(os.getenv("SQL_KNOWLEDGE_PATH", "domain_knowledge.json"))
+KNOWLEDGE_CACHE_SECONDS = int(os.environ.get("SQL_KNOWLEDGE_CACHE_SECONDS", "120"))
 
 # polite default messages
 BETA_MESSAGE = (
@@ -50,6 +52,8 @@ BETA_MESSAGE = (
     "Please refine the question (metric, time window, and grouping)."
 )
 GREETING_RESPONSE = "Hello! I’m InteriseIQ. Ask me about traffic, revenue, exemptions, or costs across your projects."
+
+_knowledge_cache: Dict[str, Any] = {"timestamp": 0.0, "data": {}}
 
 # ------------------------------- Types -------------------------------------
 
@@ -80,6 +84,160 @@ class ErrorPayload(TypedDict, total=False):
     status: str                     # 'error'
     message: str
 
+# --------------------------- Knowledge helpers -----------------------------
+
+def load_domain_knowledge_from_disk() -> Dict[str, Any]:
+    if not KNOWLEDGE_PATH.exists():
+        return {}
+    try:
+        payload = json.loads(KNOWLEDGE_PATH.read_text())
+        if isinstance(payload, dict):
+            return payload
+    except json.JSONDecodeError:
+        pass
+    return {}
+
+
+def get_domain_knowledge() -> Dict[str, Any]:
+    now = time.time()
+    if now - _knowledge_cache["timestamp"] < KNOWLEDGE_CACHE_SECONDS:
+        return _knowledge_cache["data"]
+    data = load_domain_knowledge_from_disk()
+    _knowledge_cache["data"] = data
+    _knowledge_cache["timestamp"] = now
+    return data
+
+
+def _prepare_synonym_lookup(knowledge: Dict[str, Any]) -> Dict[str, List[str]]:
+    raw_synonyms = knowledge.get("synonyms")
+    if not isinstance(raw_synonyms, dict):
+        return {}
+    lookup: Dict[str, List[str]] = {}
+    for key, values in raw_synonyms.items():
+        if not isinstance(values, (list, tuple)):
+            continue
+        normalized_key = str(key).lower()
+        lookup[normalized_key] = [str(val).lower() for val in values if val]
+    return lookup
+
+
+def prepare_knowledge_payload(
+    question: str,
+    knowledge: Dict[str, Any],
+    *,
+    max_metrics: int = 6,
+    max_synonyms: int = 20,
+    max_dimensions: int = 8,
+    max_queries: int = 4,
+) -> Dict[str, Any]:
+    if not knowledge:
+        return {}
+
+    q = (question or "").lower()
+    payload: Dict[str, Any] = {}
+
+    metrics = knowledge.get("business_metrics") if isinstance(knowledge.get("business_metrics"), list) else []
+    scored_metrics: List[Tuple[int, Dict[str, Any]]] = []
+    for metric in metrics:  # type: ignore[assignment]
+        if not isinstance(metric, dict):
+            continue
+        name = str(metric.get("name") or "").strip()
+        tokens = set()
+        if name:
+            tokens.add(name.lower())
+        for token in metric.get("keywords") or metric.get("match_phrases") or []:
+            if isinstance(token, str):
+                tokens.add(token.lower())
+        for synonym in metric.get("synonyms") or []:
+            if isinstance(synonym, str):
+                tokens.add(synonym.lower())
+        score = 0
+        for token in tokens:
+            if token and token in q:
+                score += 2
+            elif token and any(part in token for part in q.split()):
+                score += 1
+        scored_metrics.append((score, metric))
+
+    scored_metrics.sort(key=lambda item: item[0], reverse=True)
+    if not scored_metrics and metrics:
+        scored_metrics = [(0, metric) for metric in metrics[:max_metrics]]
+
+    metric_payload: List[Dict[str, Any]] = []
+    seen_names: set[str] = set()
+    for score, metric in scored_metrics:
+        if len(metric_payload) >= max_metrics:
+            break
+        if not isinstance(metric, dict):
+            continue
+        name = str(metric.get("name") or "").strip()
+        key = name.lower() if name else f"metric_{len(metric_payload)}"
+        if key in seen_names:
+            continue
+        seen_names.add(key)
+        metric_payload.append(
+            {
+                "name": name,
+                "description": metric.get("description"),
+                "formula": metric.get("formula"),
+                "tables": metric.get("tables"),
+                "columns": metric.get("columns"),
+                "keywords": metric.get("keywords") or metric.get("match_phrases"),
+            }
+        )
+
+    if metric_payload:
+        payload["business_metrics"] = metric_payload
+
+    synonyms_lookup = _prepare_synonym_lookup(knowledge)
+    if synonyms_lookup:
+        trimmed_synonyms: Dict[str, List[str]] = {}
+        for key, values in synonyms_lookup.items():
+            if len(trimmed_synonyms) >= max_synonyms:
+                break
+            trimmed_synonyms[key] = values[:6]
+        if trimmed_synonyms:
+            payload["synonyms"] = trimmed_synonyms
+
+    dimensions_raw = knowledge.get("dimensions")
+    if isinstance(dimensions_raw, list):
+        dimension_payload: List[Dict[str, Any]] = []
+        for entry in dimensions_raw:
+            if len(dimension_payload) >= max_dimensions:
+                break
+            if not isinstance(entry, dict):
+                continue
+            dimension_payload.append(
+                {
+                    "name": entry.get("name"),
+                    "column": entry.get("column"),
+                    "table": entry.get("table"),
+                    "synonyms": entry.get("synonyms"),
+                }
+            )
+        if dimension_payload:
+            payload["dimensions"] = dimension_payload
+
+    golden_queries = knowledge.get("golden_queries")
+    if isinstance(golden_queries, list):
+        query_payload: List[Dict[str, Any]] = []
+        for entry in golden_queries:
+            if len(query_payload) >= max_queries:
+                break
+            if not isinstance(entry, dict):
+                continue
+            query_payload.append(
+                {
+                    "name": entry.get("name"),
+                    "question": entry.get("question") or entry.get("description"),
+                    "sql": entry.get("sql"),
+                }
+            )
+        if query_payload:
+            payload["golden_queries"] = query_payload
+
+    return payload
+
 # -------------------------- Schema helpers ---------------------------------
 
 def load_schema_data() -> Dict[str, Any]:
@@ -90,7 +248,13 @@ def load_schema_data() -> Dict[str, Any]:
     except json.JSONDecodeError as exc:
         raise ValueError(f"Could not parse schema file {SCHEMA_PATH}: {exc}") from exc
 
-def select_relevant_schema(question: str, limit_tables: int = 8, limit_columns: int = 12) -> str:
+def select_relevant_schema(
+    question: str,
+    knowledge: Optional[Dict[str, Any]] = None,
+    *,
+    limit_tables: int = 8,
+    limit_columns: int = 12,
+) -> str:
     """
     Build a compact schema slice focusing on tables/columns that look relevant to the question.
     Heuristics: metric keywords + table/column name matches.
@@ -107,7 +271,41 @@ def select_relevant_schema(question: str, limit_tables: int = 8, limit_columns: 
         "accident": ["accident", "incident", "safety"],
         "fastag": ["fastag"],
     }
+
+    knowledge_synonyms = _prepare_synonym_lookup(knowledge or {})
+    for key, values in knowledge_synonyms.items():
+        metric_hints.setdefault(key, [])
+        metric_hints[key].extend(values)
+
+    knowledge_metric_table_map: Dict[str, int] = {}
+    if knowledge:
+        metrics = knowledge.get("business_metrics") if isinstance(knowledge.get("business_metrics"), list) else []
+        for metric in metrics:
+            if not isinstance(metric, dict):
+                continue
+            tables_for_metric = metric.get("tables") or []
+            if not isinstance(tables_for_metric, (list, tuple)):
+                continue
+            keywords = set()
+            name = metric.get("name")
+            if isinstance(name, str):
+                keywords.add(name.lower())
+            for token in metric.get("keywords") or metric.get("match_phrases") or []:
+                if isinstance(token, str):
+                    keywords.add(token.lower())
+            for synonym in metric.get("synonyms") or []:
+                if isinstance(synonym, str):
+                    keywords.add(synonym.lower())
+            if keywords and any(token in q for token in keywords if token):
+                for table_ref in tables_for_metric:
+                    if isinstance(table_ref, str):
+                        key = table_ref.lower()
+                        knowledge_metric_table_map[key] = knowledge_metric_table_map.get(key, 0) + 5
+
     score_table: Dict[str, int] = {}
+    table_lookup: Dict[str, Dict[str, Any]] = {}
+    for tbl in tables:
+        table_lookup[f"{tbl.get('schema', 'dbo').lower()}.{tbl.get('name', '').lower()}"] = tbl
 
     def bump(tbl: Dict[str, Any], pts: int) -> None:
         key = f"{tbl.get('schema','dbo')}.{tbl.get('name','')}"
@@ -140,6 +338,11 @@ def select_relevant_schema(question: str, limit_tables: int = 8, limit_columns: 
 
         if s > 0:
             bump(tbl, s)
+
+    for table_key, pts in knowledge_metric_table_map.items():
+        tbl = table_lookup.get(table_key)
+        if tbl:
+            bump(tbl, pts)
 
     # fallback: if nothing scored, include the main fact tables
     if not score_table:
@@ -243,6 +446,7 @@ SLOT_EXTRACT_SYSTEM = (
     "Work in Asia/Kolkata timezone.\n"
     "Slots to fill (if possible): metric (traffic|revenue|exemption|cost), granularity (daily|weekly|monthly|ytd), "
     "dimension (spv|plaza|class|none), entity_filter (key->value), start_datetime, end_datetime, top (int if asked).\n"
+    "You will also receive domain_knowledge containing business metrics, formulas, synonyms, and example questions—use it to interpret the user intent.\n"
     "If critical info is missing, respond with status='clarify', provide a short Hindi/English question in 'question', "
     "and up to 2–4 compact 'options'. Also tell which 'missing_slots' remain.\n"
     "Else if you can proceed, respond with status='ready' and include the resolved 'slots'.\n"
@@ -259,6 +463,7 @@ SQL_GEN_SYSTEM = (
     "  dbo.ods_tmsdata_revenue.[date]\n"
     "  [sap_prod].[dbo].[COP_WSL_BUDGET_UNI].[Date]\n"
     "  Other tables per their date fields in the provided schema.\n"
+    "- Domain knowledge lists business metrics (with formulas), synonyms, and golden queries. Use those definitions to choose the right tables/columns and to derive computed measures safely.\n"
     "- For numeric text fields use TRY_CONVERT(DECIMAL(18,2), col).\n"
     "- Use GROUP BY and ORDER BY consistently. Apply TOP {n} only when 'top' slot is present or granularity is daily/per-row heavy.\n"
     "- Prefer SPV as project_name/project columns when using daily_transaction_final.\n"
@@ -269,6 +474,7 @@ SQL_GEN_SYSTEM = (
 SQL_REPAIR_SYSTEM = (
     "You repair a Microsoft SQL Server SELECT statement to fix errors.\n"
     "Keep the original intent (metric, granularity, dimension, date window). Only modify column/table names and syntax.\n"
+    "Consult the provided domain_knowledge (metrics, formulas, synonyms) when adjusting joins or computed columns.\n"
     "Return JSON with keys: sql, notes. SQL must be a single-statement SELECT (WITH CTE allowed)."
 )
 
@@ -290,6 +496,7 @@ def infer_slots_with_llm(
     conversation: Optional[Sequence[Tuple[str, str]]],
     current_dt: datetime,
     previous_context: Optional[Slots],
+    domain_knowledge: Optional[Dict[str, Any]],
 ) -> Dict[str, Any]:
     default_start, default_end = resolve_default_window(current_dt.date())
     convo_lines = []
@@ -308,6 +515,8 @@ def infer_slots_with_llm(
             "end_datetime": format_datetime_ist(default_end),
         },
     }
+    if domain_knowledge:
+        payload["domain_knowledge"] = domain_knowledge
     try:
         raw = chat(
             OLLAMA_MODEL,
@@ -329,7 +538,11 @@ def infer_slots_with_llm(
             "slots_so_far": {},
         }
 
-def build_sql_with_llm(schema_slice: str, slots: Slots) -> Dict[str, Any]:
+def build_sql_with_llm(
+    schema_slice: str,
+    slots: Slots,
+    domain_knowledge: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
     payload = {
         "schema_snippet": schema_slice,
         "slots": slots,
@@ -339,6 +552,8 @@ def build_sql_with_llm(schema_slice: str, slots: Slots) -> Dict[str, Any]:
             "timezone": "Asia/Kolkata",
         },
     }
+    if domain_knowledge:
+        payload["domain_knowledge"] = domain_knowledge
     raw = chat(
         OLLAMA_MODEL,
         [
@@ -352,13 +567,21 @@ def build_sql_with_llm(schema_slice: str, slots: Slots) -> Dict[str, Any]:
     except Exception:
         return {"sql": None, "notes": "model-failed"}
 
-def repair_sql_with_llm(schema_slice: str, slots: Slots, previous_sql: str, error_text: str) -> Dict[str, Any]:
+def repair_sql_with_llm(
+    schema_slice: str,
+    slots: Slots,
+    previous_sql: str,
+    error_text: str,
+    domain_knowledge: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
     payload = {
         "schema_snippet": schema_slice,
         "slots": slots,
         "previous_sql": previous_sql,
         "error": error_text,
     }
+    if domain_knowledge:
+        payload["domain_knowledge"] = domain_knowledge
     raw = chat(
         OLLAMA_MODEL,
         [
@@ -375,7 +598,7 @@ def repair_sql_with_llm(schema_slice: str, slots: Slots, previous_sql: str, erro
 # ------------------------------ SQL safety ---------------------------------
 
 FORBIDDEN = re.compile(
-    r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|MERGE|EXEC|GRANT|REVOKE|BEGIN|COMMIT|ROLLBACK|xp_)\\b",
+    r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|MERGE|EXEC|GRANT|REVOKE|BEGIN|COMMIT|ROLLBACK|xp_)\b",
     re.IGNORECASE,
 )
 
@@ -617,6 +840,8 @@ def run(
         return {"status": "ok", "mode": "small_talk", "answer": GREETING_RESPONSE}
 
     now = datetime.now(IST)
+    domain_knowledge = get_domain_knowledge()
+    knowledge_payload = prepare_knowledge_payload(cleaned_q, domain_knowledge)
 
     # Step 1: Slot inference (fill or clarify)
     try:
@@ -634,25 +859,46 @@ def run(
                             break
                     except Exception:
                         continue
-        slot_decision = infer_slots_with_llm(cleaned_q, conversation, now, prev_ctx)  # may return clarify/ready
+        slot_decision = infer_slots_with_llm(
+            cleaned_q,
+            conversation,
+            now,
+            prev_ctx,
+            knowledge_payload,  # may return clarify/ready
+        )
     except Exception:
         return {"status": "error", "message": BETA_MESSAGE}
 
     status = str(slot_decision.get("status", "")).lower()
     if status == "clarify":
+        default_options = [
+            str(m.get("name"))
+            for m in knowledge_payload.get("business_metrics", [])
+            if isinstance(m, dict) and m.get("name")
+        ][:4]
+        options = slot_decision.get("options") or []
+        if not options and default_options:
+            options = default_options
         return {
             "status": "clarify",
             "question": slot_decision.get("question") or "Please clarify your request.",
-            "options": slot_decision.get("options") or [],
+            "options": options,
             "missing_slots": slot_decision.get("missing_slots") or [],
             "slots": slot_decision.get("slots_so_far") or {},
         }
     if status != "ready":
+        default_options = [
+            str(m.get("name"))
+            for m in knowledge_payload.get("business_metrics", [])
+            if isinstance(m, dict) and m.get("name")
+        ][:4]
+        if not default_options:
+            default_options = ["Traffic", "Revenue", "Exemption", "Cost"]
         # fallback ask at least metric
         return {
             "status": "clarify",
             "question": "Aapko kis metric ke liye chahiye? Traffic, Revenue, Exemption ya Cost?",
-            "options": ["Traffic", "Revenue", "Exemption", "Cost"],
+            "options": default_options,
             "missing_slots": ["metric"],
             "slots": {},
         }
@@ -666,12 +912,12 @@ def run(
 
     # Step 2: Schema slice for prompt economy
     try:
-        schema_slice = select_relevant_schema(cleaned_q)
+        schema_slice = select_relevant_schema(cleaned_q, domain_knowledge)
     except Exception:
         return {"status": "error", "message": "Schema load failed."}
 
     # Step 3: Ask LLM to propose SQL
-    draft = build_sql_with_llm(schema_slice, slots)
+    draft = build_sql_with_llm(schema_slice, slots, knowledge_payload)
     sql = draft.get("sql")
     if not sql:
         return {"status": "error", "message": BETA_MESSAGE}
@@ -687,7 +933,7 @@ def run(
         except Exception as exc:
             last_error = f"Validation: {exc}"
             # try one repair with validation error context
-            repaired = repair_sql_with_llm(schema_slice, slots, sql, str(exc))
+            repaired = repair_sql_with_llm(schema_slice, slots, sql, str(exc), knowledge_payload)
             sql = repaired.get("sql")
             if not sql:
                 continue
@@ -700,7 +946,7 @@ def run(
             break
         except Exception as exc:
             last_error = f"Execution: {exc}"
-            repaired = repair_sql_with_llm(schema_slice, slots, validated_sql, str(exc))
+            repaired = repair_sql_with_llm(schema_slice, slots, validated_sql, str(exc), knowledge_payload)
             sql = repaired.get("sql")
             if not sql:
                 continue
