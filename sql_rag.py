@@ -5,6 +5,7 @@ import os
 import re
 import time
 from datetime import date, datetime, timedelta, time as dt_time
+import logging
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, TypedDict
@@ -15,6 +16,8 @@ from openai import OpenAI
 from zoneinfo import ZoneInfo
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 # ------------------------------- Config ------------------------------------
 
@@ -291,6 +294,158 @@ def _build_manual_clarify(slots: Slots) -> Optional[Dict[str, Any]]:
         "missing_slots": [missing_slot],
         "slots": slots_snapshot,
     }
+
+
+# ------------------------- Fallback SQL builder ---------------------------
+
+DIMENSION_CANONICAL = {
+    "spv": "spv",
+    "project": "spv",
+    "project_name": "spv",
+    "projectname": "spv",
+    "plaza": "plaza",
+    "plaza_name": "plaza",
+    "location": "plaza",
+    "vehicle class": "vehicle_class",
+    "vehicle_class": "vehicle_class",
+    "vehicle": "vehicle_class",
+    "class": "vehicle_class",
+    "overall": "overall",
+    "overall total": "overall",
+    "none": "overall",
+}
+
+METRIC_FALLBACKS = {
+    "traffic": {
+        "table": "dbo.daily_transaction_final",
+        "date_column": "transaction_date_time",
+        "value_expr": "SUM(COALESCE(traffic_volume, 0))",
+        "alias": "total_traffic",
+        "dimensions": {
+            "spv": "project_name",
+            "plaza": "plaza_name",
+            "vehicle_class": "vehicle_class",
+        },
+    },
+    "revenue": {
+        "table": "dbo.ods_tmsdata_revenue",
+        "date_column": "[date]",
+        "value_expr": "SUM(COALESCE(cash,0) + COALESCE(fastag,0) + COALESCE(others,0) + COALESCE(overload,0) + COALESCE(pass_amount,0) - COALESCE(double_penalty,0))",
+        "alias": "total_revenue",
+        "dimensions": {
+            "spv": "project",
+        },
+    },
+}
+
+
+def _normalize_text(value: Optional[str]) -> str:
+    return str(value or "").strip().lower()
+
+
+def _escape_literal(value: str) -> str:
+    return value.replace("'", "''")
+
+
+def _resolve_metric_config(metric: Optional[str]) -> Optional[Dict[str, Any]]:
+    key = _normalize_text(metric)
+    if not key:
+        return None
+    for candidate, config in METRIC_FALLBACKS.items():
+        if candidate in key or key in (candidate, f"total {candidate}"):
+            return config
+    return None
+
+
+def _resolve_dimension_column(metric_cfg: Dict[str, Any], dimension: Optional[str]) -> Optional[str]:
+    dimension_key = DIMENSION_CANONICAL.get(_normalize_text(dimension))
+    if not dimension_key or dimension_key == "overall":
+        return None
+    return metric_cfg.get("dimensions", {}).get(dimension_key)
+
+
+def _granularity_expression(granularity: Optional[str], date_column: str) -> Tuple[Optional[str], Optional[str]]:
+    key = _normalize_text(granularity)
+    if key in {"daily", "day"}:
+        return (f"CAST({date_column} AS DATE)", "period_date")
+    if key in {"weekly", "week"}:
+        return (
+            f"CONCAT(DATEPART(YEAR, {date_column}), '-W', RIGHT('0' + CAST(DATEPART(ISO_WEEK, {date_column}) AS VARCHAR(2)), 2))",
+            "period_week",
+        )
+    if key in {"monthly", "month"}:
+        return (f"CONVERT(char(7), {date_column}, 126)", "period_month")
+    if key in {"year", "yearly", "ytd", "year to date"}:
+        return (f"DATEPART(YEAR, {date_column})", "period_year")
+    return (None, None)
+
+
+def manual_sql_fallback(slots: Slots) -> Optional[Dict[str, Any]]:
+    metric_cfg = _resolve_metric_config(slots.get("metric"))
+    start = slots.get("start_datetime")
+    end = slots.get("end_datetime")
+    if not metric_cfg or not start or not end:
+        return None
+
+    date_column = metric_cfg["date_column"]
+    value_expr = metric_cfg["value_expr"]
+    value_alias = metric_cfg["alias"]
+
+    granularity_expr, granularity_alias = _granularity_expression(slots.get("granularity"), date_column)
+    dimension_column = _resolve_dimension_column(metric_cfg, slots.get("dimension"))
+
+    select_fields: List[str] = []
+    group_fields: List[str] = []
+
+    if granularity_expr and granularity_alias:
+        select_fields.append(f"{granularity_expr} AS {granularity_alias}")
+        group_fields.append(granularity_expr)
+
+    if dimension_column:
+        select_fields.append(f"{dimension_column} AS dimension_value")
+        group_fields.append(dimension_column)
+
+    select_fields.append(f"{value_expr} AS {value_alias}")
+
+    top_value = slots.get("top")
+    try:
+        top_clause = f"TOP ({int(top_value)}) " if top_value else ""
+    except (ValueError, TypeError):
+        top_clause = ""
+
+    where_clauses = [f"{date_column} BETWEEN '{start}' AND '{end}'"]
+
+    entity_filter = slots.get("entity_filter")
+    if isinstance(entity_filter, dict):
+        for key, raw_value in entity_filter.items():
+            column = _resolve_dimension_column(metric_cfg, key)
+            if not column:
+                continue
+            value = _escape_literal(str(raw_value))
+            where_clauses.append(f"{column} = '{value}'")
+
+    where_sql = " AND ".join(where_clauses)
+
+    sql_lines = [
+        f"SELECT {top_clause}" + ",\n       ".join(select_fields),
+        f"FROM {metric_cfg['table']}",
+        f"WHERE {where_sql}",
+    ]
+
+    if group_fields:
+        sql_lines.append("GROUP BY " + ", ".join(group_fields))
+
+    sql_lines.append(f"ORDER BY {value_alias} DESC")
+
+    sql_text = "\n".join(sql_lines)
+
+    notes = (
+        f"fallback=rule_based; metric={_normalize_text(slots.get('metric')) or 'n/a'}; "
+        f"granularity={_normalize_text(slots.get('granularity')) or 'total'}; "
+        f"dimension={_normalize_text(slots.get('dimension')) or 'total'}"
+    )
+
+    return {"sql": sql_text, "notes": notes}
 
 # -------------------------- Schema helpers ---------------------------------
 
@@ -976,9 +1131,17 @@ def run(
 
     # Step 3: Ask LLM to propose SQL
     draft = build_sql_with_llm(schema_slice, slots, knowledge_payload)
-    sql = draft.get("sql")
+    sql = draft.get("sql") if isinstance(draft, dict) else None
+    notes_from_draft = draft.get("notes") if isinstance(draft, dict) else None
+    used_fallback = False
     if not sql:
-        return {"status": "error", "message": BETA_MESSAGE}
+        fallback = manual_sql_fallback(slots)
+        if fallback:
+            sql = fallback.get("sql")
+            notes_from_draft = fallback.get("notes")
+            used_fallback = True
+        if not sql:
+            return {"status": "error", "message": BETA_MESSAGE}
 
     # Step 4: Validate & execute with repair loop
     tries = 0
@@ -990,7 +1153,9 @@ def run(
             validated_sql = validate_sql(sql)
         except Exception as exc:
             last_error = f"Validation: {exc}"
-            # try one repair with validation error context
+            if used_fallback:
+                logger.error("Fallback SQL validation failed: %s", exc)
+                return {"status": "error", "message": BETA_MESSAGE}
             repaired = repair_sql_with_llm(schema_slice, slots, sql, str(exc), knowledge_payload)
             sql = repaired.get("sql")
             if not sql:
@@ -1004,6 +1169,9 @@ def run(
             break
         except Exception as exc:
             last_error = f"Execution: {exc}"
+            if used_fallback:
+                logger.error("Fallback SQL execution failed: %s", exc)
+                return {"status": "error", "message": BETA_MESSAGE}
             repaired = repair_sql_with_llm(schema_slice, slots, validated_sql, str(exc), knowledge_payload)
             sql = repaired.get("sql")
             if not sql:
@@ -1030,13 +1198,20 @@ def run(
         }
     )
 
-    answer = generate_answer(
-        cleaned_q,
-        validated_sql,
-        rows_for_answer,
-        time_context=enriched_context,
-        conversation=conversation,
-    )
+    try:
+        answer = generate_answer(
+            cleaned_q,
+            validated_sql,
+            rows_for_answer,
+            time_context=enriched_context,
+            conversation=conversation,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Answer generation failed: %s", exc)
+        answer = (
+            "Data retrieved successfully, but I could not generate a natural-language summary at the moment. "
+            "Review the table above or rerun the question."
+        )
 
     # chart if possible
     chart = derive_chart_from_rows(rows)
@@ -1070,6 +1245,8 @@ def run(
     ]
     if slots.get("top"):
         notes_parts.append(f"top={slots.get('top')}")
+    if notes_from_draft:
+        notes_parts.append(str(notes_from_draft))
     notes = "; ".join(notes_parts)
 
     metadata: Dict[str, Any] = {
