@@ -447,6 +447,52 @@ def manual_sql_fallback(slots: Slots) -> Optional[Dict[str, Any]]:
 
     return {"sql": sql_text, "notes": notes}
 
+
+GRANULARITY_HINTS = {
+    "daily": ["daily", "per day", "day wise", "day-wise"],
+    "weekly": ["weekly", "per week", "week wise", "week-wise"],
+    "monthly": ["monthly", "per month", "month wise", "month-wise"],
+    "year to date": ["ytd", "year to date", "yearly", "annual", "year wise", "year-wise"],
+}
+
+METRIC_HINTS = {
+    "traffic": ["traffic", "vehicle", "volume", "pcu"],
+    "revenue": ["revenue", "collection", "topline", "earning"],
+    "exemption": ["exemption", "exempt", "forced free", "nrc"],
+    "cost": ["cost", "opex", "expenditure", "maintenance"],
+}
+
+
+def apply_text_hints(question_text: str, slots: Slots) -> None:
+    text = _normalize_text(question_text)
+    if not text:
+        return
+
+    if not slots.get("metric"):
+        for metric, keywords in METRIC_HINTS.items():
+            if any(keyword in text for keyword in keywords):
+                slots["metric"] = metric
+                break
+
+    if not slots.get("granularity"):
+        for granularity, keywords in GRANULARITY_HINTS.items():
+            if any(keyword in text for keyword in keywords):
+                slots["granularity"] = granularity
+                break
+
+    if not slots.get("dimension"):
+        for raw_value, canonical in DIMENSION_CANONICAL.items():
+            if raw_value and raw_value in text:
+                if canonical != "overall":
+                    slots["dimension"] = canonical
+                else:
+                    slots["dimension"] = "overall"
+                break
+        else:
+            if any(token in text for token in ("overall", "total", "aggregate")):
+                slots["dimension"] = "overall"
+
+
 # -------------------------- Schema helpers ---------------------------------
 
 def load_schema_data() -> Dict[str, Any]:
@@ -1113,6 +1159,11 @@ def run(
         }
 
     slots: Slots = slot_decision.get("slots", {}) or {}
+    if previous_context and isinstance(previous_context, dict):
+        for key, value in previous_context.items():
+            slots.setdefault(key, value)
+
+    apply_text_hints(cleaned_q, slots)
     # default time window if missing
     if not slots.get("start_datetime") or not slots.get("end_datetime"):
         start_default, end_default = resolve_default_window(now.date())
