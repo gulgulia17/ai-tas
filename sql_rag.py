@@ -30,6 +30,7 @@ SYSTEM_ANSWER = os.environ.get(
 MAX_RESULT_ROWS = int(os.environ.get("SQL_RESULT_LIMIT", "1000"))
 SCHEMA_PATH = Path(os.getenv("SQL_SCHEMA_PATH", "schema_daily_transaction_final.json"))
 IST = ZoneInfo("Asia/Kolkata")
+REQUEST_TIMEOUT = float(os.environ.get("SQL_LLM_TIMEOUT", "60"))
 
 CONNECTION_STRING = (
     "DRIVER={ODBC Driver 17 for SQL Server};"
@@ -39,7 +40,7 @@ CONNECTION_STRING = (
     f"PWD={os.getenv('DB_PASSWORD')}"
 )
 
-client = OpenAI(api_key=OPENAI_API_KEY, base_url=OLLAMA_API_BASE)
+client = OpenAI(api_key=OPENAI_API_KEY, base_url=OLLAMA_API_BASE, timeout=REQUEST_TIMEOUT)
 
 BASE_DIR = Path(__file__).resolve().parent
 LOG_FILE = Path(os.getenv("SQL_QUERY_LOG_PATH") or (BASE_DIR / "var" / "query_logs.json"))
