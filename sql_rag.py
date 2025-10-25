@@ -239,6 +239,59 @@ def prepare_knowledge_payload(
 
     return payload
 
+# ------------------------ Clarification helpers ---------------------------
+
+CLARIFY_PROMPTS = {
+    "granularity": {
+        "question": "Should I summarise the results daily, weekly, monthly, or year-to-date?",
+        "options": ["Daily", "Weekly", "Monthly", "Year to date"],
+    },
+    "dimension": {
+        "question": "Do you want the results broken out by SPV, Plaza, Vehicle Class, or keep an overall total?",
+        "options": ["SPV", "Plaza", "Vehicle Class", "Overall total"],
+    },
+}
+
+CLARIFY_ORDER = ["granularity", "dimension"]
+
+
+def _next_missing_slot(slots: Slots) -> Optional[str]:
+    for slot_name in CLARIFY_ORDER:
+        value = slots.get(slot_name)
+        if not value:
+            return slot_name
+    return None
+
+
+def _prepare_slots_snapshot(slots: Slots) -> Dict[str, Any]:
+    snapshot: Dict[str, Any] = {}
+    for key, value in slots.items():
+        if value is None:
+            continue
+        if isinstance(value, str) and not value.strip():
+            continue
+        snapshot[key] = value
+    return snapshot
+
+
+def _build_manual_clarify(slots: Slots) -> Optional[Dict[str, Any]]:
+    missing_slot = _next_missing_slot(slots)
+    if not missing_slot:
+        return None
+
+    config = CLARIFY_PROMPTS.get(missing_slot)
+    if not config:
+        return None
+
+    slots_snapshot = _prepare_slots_snapshot(slots)
+    return {
+        "status": "clarify",
+        "question": config["question"],
+        "options": config["options"],
+        "missing_slots": [missing_slot],
+        "slots": slots_snapshot,
+    }
+
 # -------------------------- Schema helpers ---------------------------------
 
 def load_schema_data() -> Dict[str, Any]:
@@ -910,6 +963,10 @@ def run(
         start_default, end_default = resolve_default_window(now.date())
         slots["start_datetime"] = format_datetime_ist(start_default)
         slots["end_datetime"] = format_datetime_ist(end_default)
+
+    manual_clarify = _build_manual_clarify(slots)
+    if manual_clarify:
+        return manual_clarify
 
     # Step 2: Schema slice for prompt economy
     try:

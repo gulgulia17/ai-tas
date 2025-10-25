@@ -408,6 +408,8 @@ def run_sql_rag(question: str) -> Tuple[str, Optional[Dict[str, Any]]]:
                 "slots_so_far": slots_so_far,
             }
         }
+        if slots_so_far:
+            metadata["query_context"] = slots_so_far
         return answer_text, metadata
 
     # 5b) Small talk pass-through from model
