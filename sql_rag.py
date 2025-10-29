@@ -1159,8 +1159,8 @@ def run(
         }
 
     slots: Slots = slot_decision.get("slots", {}) or {}
-    if previous_context and isinstance(previous_context, dict):
-        for key, value in previous_context.items():
+    if previous_route and isinstance(previous_route, dict):
+        for key, value in previous_route.items():
             slots.setdefault(key, value)
 
     apply_text_hints(cleaned_q, slots)

@@ -1,70 +1,227 @@
-{
-  "business_metrics": [
-    {
-      "name": "Total Revenue",
-      "description": "Gross toll revenue collected across payment modes before penalties.",
-      "formula": "SUM(COALESCE(cash,0) + COALESCE(fastag,0) + COALESCE(others,0) + COALESCE(overload,0) + COALESCE(pass_amount,0) - COALESCE(double_penalty,0))",
-      "tables": ["dbo.ods_tmsdata_revenue", "dbo.daily_transaction_final"],
-      "columns": ["cash", "fastag", "others", "overload", "pass_amount", "double_penalty"],
-      "keywords": ["total revenue", "revenue", "collection", "topline"],
-      "synonyms": ["collections", "toll revenue", "gross revenue"]
-    },
-    {
-      "name": "Net Revenue Variance",
-      "description": "Variance between actual and budgeted revenue in percentage terms.",
-      "formula": "((SUM(actual_revenue) - SUM(budget_revenue)) / NULLIF(SUM(budget_revenue), 0)) * 100",
-      "tables": ["dbo.ods_tmsdata_revenue", "sap_prod.dbo.COP_WSL_BUDGET_UNI"],
-      "columns": ["budget", "cash", "fastag", "others", "overload", "pass_amount"],
-      "keywords": ["variance", "plan vs actual", "budget variance"],
-      "synonyms": ["performance percentage", "plan variance"]
-    },
-    {
-      "name": "Average Daily Traffic",
-      "description": "Average vehicles per day for a project within the requested window.",
-      "formula": "AVG(traffic_volume)",
-      "tables": ["dbo.daily_transaction_final", "dbo.Traffic Trend Summary"],
-      "columns": ["traffic_volume", "transaction_date_time", "project_name"],
-      "keywords": ["traffic", "vehicle count", "avg daily", "throughput"],
-      "synonyms": ["traffic volume", "daily vehicles", "average vehicles"]
-    }
-  ],
-  "dimensions": [
-    {
-      "name": "SPV",
-      "column": "project_name",
-      "table": "dbo.daily_transaction_final",
-      "synonyms": ["project", "concessionaire", "asset"]
-    },
-    {
-      "name": "Plaza",
-      "column": "plaza_name",
-      "table": "dbo.daily_transaction_final",
-      "synonyms": ["toll plaza", "location", "plaza"]
-    },
-    {
-      "name": "Vehicle Class",
-      "column": "vehicle_class",
-      "table": "dbo.daily_transaction_final",
-      "synonyms": ["class", "segment", "vehicle type"]
-    }
-  ],
-  "synonyms": {
-    "revenue": ["collection", "collections", "topline", "earnings"],
-    "traffic": ["vehicles", "volume", "pcu", "throughput"],
-    "variance": ["delta", "difference", "gap"],
-    "exemption": ["free pass", "forced free", "nrc"],
-    "cost": ["opex", "expenditure", "maintenance"]
+[
+  {
+    "id": "top_performing_spvs",
+    "sql": "SELECT TOP ({limit}) project, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2))) AS revenue, SUM(CAST(budget AS DECIMAL(18,2))) AS budget, ROUND(((SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2)))-SUM(CAST(budget AS DECIMAL(18,2))))/NULLIF(SUM(CAST(budget AS DECIMAL(18,2))),0.0))*100.0,2) AS performance_pct FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY performance_pct DESC;",
+    "params": ["limit", "start_datetime", "end_datetime"],
+    "keywords": [
+      "top performing spvs",
+      "best performing spvs",
+      "top revenue spvs",
+      "top performing spv",
+      "top 5 performing",
+      "top performing",
+      "best performing projects",
+      "top performing projects",
+      "performing assets"
+    ]
   },
-  "golden_queries": [
-    {
-      "name": "Top Performing SPVs",
-      "question": "Which SPVs have the highest revenue variance vs budget?",
-      "sql": "SELECT TOP 5\n    project,\n    SUM(COALESCE(cash,0) + COALESCE(fastag,0) + COALESCE(others,0) + COALESCE(overload,0) + COALESCE(pass_amount,0) - COALESCE(double_penalty,0)) AS actual_revenue,\n    SUM(CAST(budget AS DECIMAL(18,2))) AS budget_revenue\nFROM dbo.ods_tmsdata_revenue\nWHERE [date] BETWEEN @start AND @end\nGROUP BY project\nORDER BY actual_revenue - budget_revenue DESC"
-    },
-    {
-      "name": "Daily Traffic Trend",
-      "question": "Show daily traffic trend for a project in the last 30 days.",
-      "sql": "SELECT\n    CAST(transaction_date_time AS DATE) AS transaction_date,\n    SUM(traffic_volume) AS daily_volume\nFROM dbo.daily_transaction_final\nWHERE project_name = @project\n  AND transaction_date_time BETWEEN @start AND @end\nGROUP BY CAST(transaction_date_time AS DATE)\nORDER BY transaction_date"
-    }
-  ]
-}
+  {
+    "id": "top_non_performing_spvs",
+    "sql": "SELECT TOP ({limit}) project, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2))) AS revenue, SUM(CAST(budget AS DECIMAL(18,2))) AS budget, ROUND(((SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2)))-SUM(CAST(budget AS DECIMAL(18,2))))/NULLIF(SUM(CAST(budget AS DECIMAL(18,2))),0.0))*100.0,2) AS performance_pct FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY performance_pct ASC;",
+    "params": ["limit", "start_datetime", "end_datetime"],
+    "keywords": [
+      "top non performing spvs",
+      "non performing spvs",
+      "non-performing spvs",
+      "non performing spv",
+      "worst performing spvs",
+      "lowest performing spvs",
+      "top 5 non performing",
+      "top non performing",
+      "worst performing projects",
+      "non performing assets",
+      "top 5 non performing assets"
+    ]
+  },
+  {
+    "id": "yearly_revenue_plan",
+    "sql": "SELECT project, plaza, SUM(CAST(budget AS DECIMAL(18,2))) AS yearly_plan FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project, plaza ORDER BY yearly_plan DESC;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "yearly plan of revenue",
+      "yearly revenue plan",
+      "annual revenue plan",
+      "plan of revenue collection"
+    ]
+  },
+  {
+    "id": "top_high_exemption_spvs",
+    "sql": "SELECT TOP ({limit}) CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic, ROUND((SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END)*100.0)/NULLIF(SUM(COALESCE(traffic_count,0))*1.0,0),2) AS exemption_pct FROM dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END HAVING SUM(COALESCE(traffic_count,0))>0 ORDER BY exemption_pct DESC;",
+    "params": ["limit", "start_datetime", "end_datetime"],
+    "keywords": [
+      "top higher exemption spvs",
+      "higher exemption spvs",
+      "highest exemption spvs",
+      "top exemption spvs",
+      "highest exemption"
+    ]
+  },
+  {
+    "id": "top_low_exemption_spvs",
+    "sql": "SELECT TOP ({limit}) CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic, ROUND((SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END)*100.0)/NULLIF(SUM(COALESCE(traffic_count,0))*1.0,0),2) AS exemption_pct FROM dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END HAVING SUM(COALESCE(traffic_count,0))>0 ORDER BY exemption_pct ASC;",
+    "params": ["limit", "start_datetime", "end_datetime"],
+    "keywords": [
+      "top lower exemption spvs",
+      "lower exemption spvs",
+      "lowest exemption spvs",
+      "least exemption spvs",
+      "lowest exemption"
+    ]
+  },
+  {
+    "id": "exemption_yoy_comparison",
+    "sql": "WITH aggregates AS(SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS curr_total, SUM(CASE WHEN transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' AND final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS curr_exempt, SUM(CASE WHEN transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{previous_end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS prev_total, SUM(CASE WHEN transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{previous_end_datetime}' AND final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS prev_exempt FROM dbo.daily_transaction_final WHERE transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END) SELECT project_name, ROUND(COALESCE(CAST(curr_total AS DECIMAL(18,2)),0),0) AS total_traffic_current_year, ROUND(COALESCE(CAST(curr_exempt AS DECIMAL(18,2)),0),0) AS exemption_traffic_current_year, ROUND(COALESCE(CAST(prev_total AS DECIMAL(18,2)),0),0) AS total_traffic_previous_year, ROUND(COALESCE(CAST(prev_exempt AS DECIMAL(18,2)),0),0) AS exemption_traffic_previous_year, COALESCE(ROUND(((curr_exempt*100.0)/NULLIF(curr_total,0))-((prev_exempt*100.0)/NULLIF(prev_total,0)),2),0) AS yoy_change_pct FROM aggregates ORDER BY yoy_change_pct DESC;",
+    "params": [
+      "start_datetime",
+      "end_datetime",
+      "previous_start_datetime",
+      "previous_end_datetime"
+    ],
+    "keywords": [
+      "comparison of exemption yoy",
+      "exemption yoy",
+      "exemption year over year",
+      "yoy exemption comparison"
+    ]
+  },
+  {
+    "id": "traffic_yoy_variance",
+    "sql": "WITH aggregates AS(SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS curr_total, SUM(CASE WHEN transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{previous_end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS prev_total FROM dbo.daily_transaction_final WHERE transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END) SELECT project_name, ROUND(COALESCE(CAST(curr_total AS DECIMAL(18,2)),0),0) AS total_traffic_current_year, ROUND(COALESCE(CAST(prev_total AS DECIMAL(18,2)),0),0) AS total_traffic_previous_year, COALESCE(ROUND(((curr_total-prev_total)*100.0)/NULLIF(prev_total,0),2),0) AS yoy_change_pct FROM aggregates ORDER BY yoy_change_pct DESC;",
+    "params": [
+      "start_datetime",
+      "end_datetime",
+      "previous_start_datetime",
+      "previous_end_datetime"
+    ],
+    "keywords": [
+      "traffic growth yoy",
+      "traffic yoy variance",
+      "traffic year over year",
+      "traffic yoy change"
+    ]
+  },
+  {
+    "id": "revenue_plan_vs_actual",
+    "sql": "WITH source_data AS(SELECT project, TRY_CONVERT(DECIMAL(18,2),budget) AS planned_value, COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) AS actual_value FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}') SELECT project, SUM(COALESCE(planned_value,0)) AS planned_revenue, SUM(actual_value) AS actual_revenue, SUM(actual_value)-SUM(COALESCE(planned_value,0)) AS variance_amount, CASE WHEN SUM(COALESCE(planned_value,0))=0 THEN NULL ELSE ROUND((SUM(actual_value)-SUM(COALESCE(planned_value,0)))*100.0/NULLIF(SUM(COALESCE(planned_value,0)),0),2) END AS variance_pct FROM source_data GROUP BY project ORDER BY variance_pct DESC;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "plan vs actual revenue",
+      "planned vs actual revenue",
+      "revenue variance vs plan",
+      "planned and actual revenue",
+      "planned vs actual revenue collection",
+      "planned v/s actual revenue",
+      "planned vs actual of revenue collection",
+      "planned v/s actual of revenue collection",
+      "planned vs actual of revenue",
+      "planned v/s actual of revenue",
+      "spv wise revenue",
+      "spvs wise revenue",
+      "budget vs actual revenue",
+      "budget v/s actual revenue",
+      "spv wise revenue"
+    ]
+  },
+  {
+    "id": "yearly_plan_by_project",
+    "sql": "SELECT project, SUM(CAST(budget AS DECIMAL(18,2))) AS planned_revenue FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY planned_revenue DESC;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "yearly plan for revenue",
+      "yearly revenue plan",
+      "annual revenue plan by project",
+      "revenue plan for the year"
+    ]
+  },
+  {
+    "id": "traffic_variance_vs_plan",
+    "sql": "WITH params AS(SELECT CAST('{start_datetime}' AS datetime) AS start_dt, CAST('{end_datetime}' AS datetime) AS end_dt, CAST('{start_date}' AS date) AS start_date), fiscal AS(SELECT start_dt, end_dt, CASE WHEN MONTH(start_date)<4 THEN YEAR(start_date)-1 ELSE YEAR(start_date) END AS fiscal_start_year FROM params), budget AS(SELECT CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END AS project_name, SUM(CAST([Traffic Budgets] AS DECIMAL(18,6))) AS planned_traffic FROM dbo.Budget_Traffic AS bt CROSS JOIN fiscal WHERE bt.[Year]=CONCAT('FY',RIGHT(CAST(fiscal.fiscal_start_year AS char(4)),2),'-',RIGHT(CAST(fiscal.fiscal_start_year+1 AS char(4)),2)) GROUP BY CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END), actual AS(SELECT CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END AS project_name, SUM(COALESCE(dt.traffic_count,0)) AS actual_traffic FROM dbo.daily_transaction_final AS dt CROSS JOIN params AS p WHERE dt.transaction_date_time>=p.start_dt AND dt.transaction_date_time<=p.end_dt GROUP BY CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END) SELECT CASE WHEN COALESCE(a.project_name,b.project_name)='AJTL' THEN 'CSJTPL' ELSE COALESCE(a.project_name,b.project_name) END AS project_name, ROUND(COALESCE(b.planned_traffic,0),2) AS planned_traffic, COALESCE(a.actual_traffic,0) AS actual_traffic, COALESCE(a.actual_traffic,0)-COALESCE(b.planned_traffic,0) AS variance_traffic, CASE WHEN COALESCE(b.planned_traffic,0)=0 THEN NULL ELSE ROUND((COALESCE(a.actual_traffic,0)-COALESCE(b.planned_traffic,0))*100.0/NULLIF(COALESCE(b.planned_traffic,0),0),2) END AS variance_pct, CASE WHEN COALESCE(b.planned_traffic,0)=0 THEN NULL ELSE ROUND(COALESCE(a.actual_traffic,0)*100.0/NULLIF(COALESCE(b.planned_traffic,0),0),2) END AS achievement_pct FROM actual AS a FULL OUTER JOIN budget AS b ON b.project_name=a.project_name ORDER BY project_name;",
+    "params": ["start_datetime", "end_datetime", "start_date"],
+    "keywords": [
+      "traffic variance planned vs actual",
+      "planned vs actual traffic",
+      "planned v/s actual traffic",
+      "traffic growth variance vs plan",
+      "traffic achievement vs plan",
+      "budget vs traffic",
+      "budget v/s traffic",
+      "spv wise traffic",
+      "spv wise traffic count",
+      "spvs wise traffic"
+    ]
+  },
+  {
+    "id": "daily_pcu_traffic",
+    "sql": "SELECT TOP ({limit}) CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, CAST(transaction_date_time AS date) AS traffic_date, SUM(COALESCE(traffic_count,0)) AS total_traffic_count, SUM(CAST(COALESCE(pcu_traffic_charged,0) AS DECIMAL(18,2))) AS daily_pcu_traffic FROM dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, CAST(transaction_date_time AS date) ORDER BY traffic_date DESC, project_name;",
+    "params": ["limit", "start_datetime", "end_datetime"],
+    "keywords": [
+      "traffic pcu per day",
+      "pcu traffic per day",
+      "daily pcu traffic",
+      "pcu count per day",
+      "number of traffic pcu per day",
+      "traffic pcu count per day"
+    ]
+  },
+  {
+    "id": "average_daily_traffic",
+    "sql": "WITH daily_totals AS(SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, CAST(transaction_date_time AS date) AS traffic_date, SUM(COALESCE(traffic_count,0)) AS daily_traffic_count FROM dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, CAST(transaction_date_time AS date)) SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, ROUND(AVG(CAST(daily_traffic_count AS DECIMAL(18,2))),2) AS avg_daily_traffic_count FROM daily_totals GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END ORDER BY project_name;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "average daily traffic",
+      "avg daily traffic",
+      "mean daily traffic count",
+      "average traffic per day"
+    ]
+  },
+  {
+    "id": "yesterday_revenue_traffic",
+    "sql": "SELECT project, plaza, CAST([date] AS date) AS revenue_date, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2))) AS total_revenue, SUM(COALESCE(traffic_count,0)) AS total_traffic FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project, plaza, CAST([date] AS date) ORDER BY project, plaza;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "yesterday revenue and traffic",
+      "revenue yesterday",
+      "traffic yesterday",
+      "yesterday's revenue and traffic",
+      "revenue and traffic",
+      "revenue and traffic for",
+      "traffic and revenue",
+      "revenue & traffic"
+    ]
+  },
+  {
+    "id": "revenue_trend_vs_budget",
+    "sql": "WITH revenue AS(SELECT CAST([date] AS date) AS revenue_date, project, TRY_CONVERT(DECIMAL(18,2),budget) AS planned_revenue, COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) AS actual_revenue FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}') SELECT TOP ({limit}) revenue_date, project, SUM(COALESCE(planned_revenue,0)) AS planned_revenue, SUM(actual_revenue) AS actual_revenue, SUM(actual_revenue)-SUM(COALESCE(planned_revenue,0)) AS variance_amount, CASE WHEN SUM(COALESCE(planned_revenue,0))=0 THEN NULL ELSE ROUND((SUM(actual_revenue)-SUM(COALESCE(planned_revenue,0)))*100.0/NULLIF(SUM(COALESCE(planned_revenue,0)),0),2) END AS variance_pct FROM revenue GROUP BY revenue_date, project ORDER BY revenue_date DESC, project;",
+    "params": ["limit", "start_datetime", "end_datetime"],
+    "keywords": [
+      "revenue trend vs budget",
+      "revenue versus budget trend",
+      "planned vs actual revenue trend",
+      "revenue trend against plan",
+      "provide the revenue trend vs budget",
+      "revenue trend versus budget"
+    ]
+  },
+  {
+    "id": "fastag_collection_percentage",
+    "sql": "WITH revenue AS(SELECT project, plaza, COALESCE(fastag,0) AS fastag_amount, CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) AS total_revenue FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}') SELECT project, plaza, SUM(fastag_amount) AS fastag_collection, SUM(total_revenue) AS total_revenue, CASE WHEN SUM(total_revenue)=0 THEN NULL ELSE ROUND(SUM(fastag_amount)*100.0/NULLIF(SUM(total_revenue),0),2) END AS fastag_pct FROM revenue GROUP BY project, plaza ORDER BY project, plaza;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "fastag collection percentage",
+      "percentage of fastag collections",
+      "fastag share of revenue",
+      "fastag contribution percent"
+    ]
+  },
+  {
+    "id": "last_month_revenue_traffic",
+    "sql": "WITH bounds AS(SELECT DATEADD(month,-1,DATEFROMPARTS(YEAR(EOMONTH('{end_datetime}')),MONTH(EOMONTH('{end_datetime}')),1)) AS period_start, DATEFROMPARTS(YEAR(EOMONTH('{end_datetime}')),MONTH(EOMONTH('{end_datetime}')),1) AS period_end), revenue AS(SELECT r.project, r.plaza, CAST(r.[date] AS date) AS revenue_date, COALESCE(r.traffic_count,0) AS traffic_count, COALESCE(TRY_CONVERT(DECIMAL(18,2),r.cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),r.double_penalty),0) AS revenue_amount FROM dbo.ods_tmsdata_revenue AS r CROSS JOIN bounds AS b WHERE r.[date]>=b.period_start AND r.[date]<b.period_end) SELECT project, plaza, SUM(revenue_amount) AS total_revenue, SUM(traffic_count) AS total_traffic FROM revenue GROUP BY project, plaza ORDER BY project, plaza;",
+    "params": ["end_datetime"],
+    "keywords": [
+      "last month revenue and traffic",
+      "revenue last month",
+      "traffic last month",
+      "last month's revenue and traffic"
+    ]
+  }
+]
