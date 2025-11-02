@@ -7,6 +7,8 @@ from dotenv import load_dotenv
 from openai import OpenAI
 import json
 import pyodbc
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, TypedDict
+from decimal import Decimal
 
 
 
