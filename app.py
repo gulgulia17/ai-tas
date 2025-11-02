@@ -32,6 +32,7 @@ from llm import chat_with_memory_by_session_id as llm_chat
 
 BASE_DIR = Path(__file__).resolve().parent
 DATABASE_PATH = BASE_DIR / "database.db"
+DOTENV_PATH = BASE_DIR / ".env"
 SECRET_KEY = "replace-with-a-random-secret"
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -619,6 +620,32 @@ def update_profile_record(
     }
 
 
+# --- .env update helper ----------------------------------------------------
+
+def upsert_env_var(env_path: Path, key: str, value: str) -> tuple[bool, str]:
+    """
+    Create or update KEY=VALUE in a .env file.
+    Returns (written_to_disk, message). Also handles files without KEY.
+    """
+    try:
+        lines: list[str] = []
+        found = False
+        if env_path.exists():
+            content = env_path.read_text().splitlines()
+            for line in content:
+                if line.strip().startswith(f"{key}="):
+                    lines.append(f"{key}={value}")
+                    found = True
+                else:
+                    lines.append(line)
+        if not found:
+            lines.append(f"{key}={value}")
+        env_path.parent.mkdir(parents=True, exist_ok=True)
+        env_path.write_text("\n".join(lines) + "\n")
+        return True, "Updated .env successfully."
+    except Exception as exc:  # noqa: BLE001
+        return False, f"Failed to write .env: {exc}"
+
 # --- Authentication helpers ----------------------------------------------
 
 def is_authenticated() -> bool:
@@ -925,6 +952,33 @@ def profile_api():
         return jsonify({"status": "error", "message": message}), 400
 
     return jsonify({"status": "ok", "message": message, "user": payload})
+
+
+@app.route("/api/set-api-key", methods=["POST"])
+def set_api_key():
+    """
+    Update the API_KEY in the in-memory environment and persist it in .env.
+    Accepts JSON {"api_key": "..."} or form field api_key.
+    """
+    data = request.get_json(silent=True) or {}
+    api_key = (data.get("api_key") or request.form.get("api_key") or "").strip()
+    if not api_key:
+        return jsonify({"status": "error", "message": "api_key is required."}), 400
+
+    # Update process environment for immediate effect
+    os.environ["API_KEY"] = api_key
+
+    # Persist to .env (best-effort)
+    written, info = upsert_env_var(DOTENV_PATH, "API_KEY", api_key)
+
+    masked = api_key[:4] + "…" + api_key[-4:] if len(api_key) > 8 else "***"
+    return jsonify({
+        "status": "ok",
+        "message": "API key updated" + (" and saved to .env" if written else " (memory only)") + ".",
+        "saved": written,
+        "detail": info if not written else "",
+        "api_key_preview": masked,
+    })
 
 
 @app.route("/chat-history")
