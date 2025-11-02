@@ -9,6 +9,7 @@ import pyodbc
 from datetime import date, datetime, timedelta, time as dt_time
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, TypedDict
 from decimal import Decimal
+from pathlib import Path
 
 
 
@@ -309,6 +310,10 @@ DOMAIN_KNOWLEDGE_PATH = os.environ.get(
 )
 _DOMAIN_KNOWLEDGE_CACHE: Optional[str] = None
 
+# Base dir and query log file (JSON array of {timestamp, session_id, question, sql})
+BASE_DIR = Path(__file__).resolve().parent
+QUERY_LOG_FILE = Path(os.getenv("SQL_QUERY_LOG_PATH") or (BASE_DIR / "var" / "query_logs.json"))
+
 
 
 tools = [
@@ -398,6 +403,33 @@ def load_domain_knowledge(path: Optional[str] = None) -> Optional[str]:
             return _DOMAIN_KNOWLEDGE_CACHE
     except FileNotFoundError:
         return None
+
+
+def append_query_log(question: str, sql: str, session_id: Optional[int] = None) -> None:
+    """Append a query log entry with UTC timestamp, question and SQL.
+    Safe best-effort: failures are ignored silently.
+    """
+    try:
+        QUERY_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        entries: List[Dict[str, Any]] = []
+        if QUERY_LOG_FILE.exists():
+            try:
+                existing = json.loads(QUERY_LOG_FILE.read_text())
+                if isinstance(existing, list):
+                    entries = existing
+            except json.JSONDecodeError:
+                entries = []
+        entries.append(
+            {
+                "timestamp": datetime.utcnow().isoformat(),
+                "session_id": session_id,
+                "question": question,
+                "sql": sql,
+            }
+        )
+        QUERY_LOG_FILE.write_text(json.dumps(entries, indent=2))
+    except Exception:
+        return
 
 
 # ---- Helpers for columns/chart (for frontend auto-render) -----------------
@@ -514,6 +546,10 @@ def chat_with_memory_by_session_id(
             sql_query = function_args["sql_query"]
             try:
                 rows = execute_query(sql_query)
+                try:
+                    append_query_log(user_message, sql_query, session_id)
+                except Exception:
+                    pass
             except Exception as exc:
                 return {"status": "error", "message": str(exc)}
             columns = _build_column_definitions(list(rows[0].keys())) if rows else []
@@ -653,7 +689,12 @@ def chat_with_memory(
       function_args_json = tool_call.function.arguments
       function_args = json.loads(function_args_json)
       if function_name == 'execute_query':
-        result = execute_query(function_args['sql_query'])
+        sql_query = function_args.get('sql_query')
+        result = execute_query(sql_query)
+        try:
+          append_query_log(user_message, sql_query, None)
+        except Exception:
+          pass
         print(result)
       return "Query"
     else:
