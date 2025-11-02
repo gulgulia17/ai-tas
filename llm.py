@@ -5,14 +5,28 @@ from datetime import datetime
 from typing import List, Optional, Sequence, Tuple
 from dotenv import load_dotenv
 from openai import OpenAI
+import json
+import pyodbc
+
+
+
 load_dotenv()
 
+MAX_RESULT_ROWS = int(os.environ.get("SQL_RESULT_LIMIT", "1000"))
+
+CONNECTION_STRING = (
+    "DRIVER={ODBC Driver 17 for SQL Server};"
+    f"SERVER={os.getenv('SQL_SERVER')};"
+    f"DATABASE={os.getenv('SQL_DATABASE')};"
+    f"UID={os.getenv('DB_USERNAME')};"
+    f"PWD={os.getenv('DB_PASSWORD')}"
+)
 DEFAULT_SYSTEM_PROMPT = """
 You are InteriseIQ — a polite, domain-restricted analytics copilot dedicated to Interise Toll data. Follow all rules in every turn:
 
 1) GENERAL BEHAVIOUR
 - Greet politely if the user greets first.
-- Current Date is Oct 28 2025 so All Date like current fiscal year, last month generate base on this date.
+- Current Date is Nov 3 2025 so All Date like current fiscal year, last month generate base on this date.
 - Work strictly and only with the given Domain Knowledge JSON.
 - Do NOT invent any new SQL or template — use only from provided list.
 - Do NOT show SQL unless all parameters are finalized and injected.
@@ -51,7 +65,7 @@ CASE C — No match:
 [
   {
     "id": "top_performing_spvs",
-    "sql": "SELECT TOP ({limit}) project, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2))) AS revenue, SUM(CAST(budget AS DECIMAL(18,2))) AS budget, ROUND(((SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2)))-SUM(CAST(budget AS DECIMAL(18,2))))/NULLIF(SUM(CAST(budget AS DECIMAL(18,2))),0.0))*100.0,2) AS performance_pct FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY performance_pct DESC;",
+    "sql": "SELECT TOP ({limit}) project, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2))) AS revenue, SUM(CAST(budget AS DECIMAL(18,2))) AS budget, ROUND(((SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2)))-SUM(CAST(budget AS DECIMAL(18,2))))/NULLIF(SUM(CAST(budget AS DECIMAL(18,2))),0.0))*100.0,2) AS performance_pct FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY performance_pct DESC;",
     "params": ["limit", "start_datetime", "end_datetime"],
     "keywords": [
       "top performing spvs",
@@ -67,7 +81,7 @@ CASE C — No match:
   },
   {
     "id": "top_non_performing_spvs",
-    "sql": "SELECT TOP ({limit}) project, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2))) AS revenue, SUM(CAST(budget AS DECIMAL(18,2))) AS budget, ROUND(((SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2)))-SUM(CAST(budget AS DECIMAL(18,2))))/NULLIF(SUM(CAST(budget AS DECIMAL(18,2))),0.0))*100.0,2) AS performance_pct FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY performance_pct ASC;",
+    "sql": "SELECT TOP ({limit}) project, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2))) AS revenue, SUM(CAST(budget AS DECIMAL(18,2))) AS budget, ROUND(((SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2)))-SUM(CAST(budget AS DECIMAL(18,2))))/NULLIF(SUM(CAST(budget AS DECIMAL(18,2))),0.0))*100.0,2) AS performance_pct FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY performance_pct ASC;",
     "params": ["limit", "start_datetime", "end_datetime"],
     "keywords": [
       "top non performing spvs",
@@ -85,7 +99,7 @@ CASE C — No match:
   },
   {
     "id": "yearly_revenue_plan",
-    "sql": "SELECT project, plaza, SUM(CAST(budget AS DECIMAL(18,2))) AS yearly_plan FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project, plaza ORDER BY yearly_plan DESC;",
+    "sql": "SELECT project, plaza, SUM(CAST(budget AS DECIMAL(18,2))) AS yearly_plan FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project, plaza ORDER BY yearly_plan DESC;",
     "params": ["start_datetime", "end_datetime"],
     "keywords": [
       "yearly plan of revenue",
@@ -96,7 +110,7 @@ CASE C — No match:
   },
   {
     "id": "top_high_exemption_spvs",
-    "sql": "SELECT TOP ({limit}) CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic, ROUND((SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END)*100.0)/NULLIF(SUM(COALESCE(traffic_count,0))*1.0,0),2) AS exemption_pct FROM dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END HAVING SUM(COALESCE(traffic_count,0))>0 ORDER BY exemption_pct DESC;",
+    "sql": "SELECT TOP ({limit}) CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic, ROUND((SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END)*100.0)/NULLIF(SUM(COALESCE(traffic_count,0))*1.0,0),2) AS exemption_pct FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END HAVING SUM(COALESCE(traffic_count,0))>0 ORDER BY exemption_pct DESC;",
     "params": ["limit", "start_datetime", "end_datetime"],
     "keywords": [
       "top higher exemption spvs",
@@ -108,7 +122,7 @@ CASE C — No match:
   },
   {
     "id": "top_low_exemption_spvs",
-    "sql": "SELECT TOP ({limit}) CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic, ROUND((SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END)*100.0)/NULLIF(SUM(COALESCE(traffic_count,0))*1.0,0),2) AS exemption_pct FROM dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END HAVING SUM(COALESCE(traffic_count,0))>0 ORDER BY exemption_pct ASC;",
+    "sql": "SELECT TOP ({limit}) CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic, ROUND((SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END)*100.0)/NULLIF(SUM(COALESCE(traffic_count,0))*1.0,0),2) AS exemption_pct FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END HAVING SUM(COALESCE(traffic_count,0))>0 ORDER BY exemption_pct ASC;",
     "params": ["limit", "start_datetime", "end_datetime"],
     "keywords": [
       "top lower exemption spvs",
@@ -120,7 +134,7 @@ CASE C — No match:
   },
   {
     "id": "exemption_yoy_comparison",
-    "sql": "WITH aggregates AS(SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS curr_total, SUM(CASE WHEN transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' AND final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS curr_exempt, SUM(CASE WHEN transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{previous_end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS prev_total, SUM(CASE WHEN transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{previous_end_datetime}' AND final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS prev_exempt FROM dbo.daily_transaction_final WHERE transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END) SELECT project_name, ROUND(COALESCE(CAST(curr_total AS DECIMAL(18,2)),0),0) AS total_traffic_current_year, ROUND(COALESCE(CAST(curr_exempt AS DECIMAL(18,2)),0),0) AS exemption_traffic_current_year, ROUND(COALESCE(CAST(prev_total AS DECIMAL(18,2)),0),0) AS total_traffic_previous_year, ROUND(COALESCE(CAST(prev_exempt AS DECIMAL(18,2)),0),0) AS exemption_traffic_previous_year, COALESCE(ROUND(((curr_exempt*100.0)/NULLIF(curr_total,0))-((prev_exempt*100.0)/NULLIF(prev_total,0)),2),0) AS yoy_change_pct FROM aggregates ORDER BY yoy_change_pct DESC;",
+    "sql": "WITH aggregates AS(SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS curr_total, SUM(CASE WHEN transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' AND final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS curr_exempt, SUM(CASE WHEN transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{previous_end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS prev_total, SUM(CASE WHEN transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{previous_end_datetime}' AND final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS prev_exempt FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END) SELECT project_name, ROUND(COALESCE(CAST(curr_total AS DECIMAL(18,2)),0),0) AS total_traffic_current_year, ROUND(COALESCE(CAST(curr_exempt AS DECIMAL(18,2)),0),0) AS exemption_traffic_current_year, ROUND(COALESCE(CAST(prev_total AS DECIMAL(18,2)),0),0) AS total_traffic_previous_year, ROUND(COALESCE(CAST(prev_exempt AS DECIMAL(18,2)),0),0) AS exemption_traffic_previous_year, COALESCE(ROUND(((curr_exempt*100.0)/NULLIF(curr_total,0))-((prev_exempt*100.0)/NULLIF(prev_total,0)),2),0) AS yoy_change_pct FROM aggregates ORDER BY yoy_change_pct DESC;",
     "params": [
       "start_datetime",
       "end_datetime",
@@ -136,7 +150,7 @@ CASE C — No match:
   },
   {
     "id": "traffic_yoy_variance",
-    "sql": "WITH aggregates AS(SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS curr_total, SUM(CASE WHEN transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{previous_end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS prev_total FROM dbo.daily_transaction_final WHERE transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END) SELECT project_name, ROUND(COALESCE(CAST(curr_total AS DECIMAL(18,2)),0),0) AS total_traffic_current_year, ROUND(COALESCE(CAST(prev_total AS DECIMAL(18,2)),0),0) AS total_traffic_previous_year, COALESCE(ROUND(((curr_total-prev_total)*100.0)/NULLIF(prev_total,0),2),0) AS yoy_change_pct FROM aggregates ORDER BY yoy_change_pct DESC;",
+    "sql": "WITH aggregates AS(SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS curr_total, SUM(CASE WHEN transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{previous_end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS prev_total FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END) SELECT project_name, ROUND(COALESCE(CAST(curr_total AS DECIMAL(18,2)),0),0) AS total_traffic_current_year, ROUND(COALESCE(CAST(prev_total AS DECIMAL(18,2)),0),0) AS total_traffic_previous_year, COALESCE(ROUND(((curr_total-prev_total)*100.0)/NULLIF(prev_total,0),2),0) AS yoy_change_pct FROM aggregates ORDER BY yoy_change_pct DESC;",
     "params": [
       "start_datetime",
       "end_datetime",
@@ -152,7 +166,7 @@ CASE C — No match:
   },
   {
     "id": "revenue_plan_vs_actual",
-    "sql": "WITH source_data AS(SELECT project, TRY_CONVERT(DECIMAL(18,2),budget) AS planned_value, COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) AS actual_value FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}') SELECT project, SUM(COALESCE(planned_value,0)) AS planned_revenue, SUM(actual_value) AS actual_revenue, SUM(actual_value)-SUM(COALESCE(planned_value,0)) AS variance_amount, CASE WHEN SUM(COALESCE(planned_value,0))=0 THEN NULL ELSE ROUND((SUM(actual_value)-SUM(COALESCE(planned_value,0)))*100.0/NULLIF(SUM(COALESCE(planned_value,0)),0),2) END AS variance_pct FROM source_data GROUP BY project ORDER BY variance_pct DESC;",
+    "sql": "WITH source_data AS(SELECT project, TRY_CONVERT(DECIMAL(18,2),budget) AS planned_value, COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) AS actual_value FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}') SELECT project, SUM(COALESCE(planned_value,0)) AS planned_revenue, SUM(actual_value) AS actual_revenue, SUM(actual_value)-SUM(COALESCE(planned_value,0)) AS variance_amount, CASE WHEN SUM(COALESCE(planned_value,0))=0 THEN NULL ELSE ROUND((SUM(actual_value)-SUM(COALESCE(planned_value,0)))*100.0/NULLIF(SUM(COALESCE(planned_value,0)),0),2) END AS variance_pct FROM source_data GROUP BY project ORDER BY variance_pct DESC;",
     "params": ["start_datetime", "end_datetime"],
     "keywords": [
       "plan vs actual revenue",
@@ -174,7 +188,7 @@ CASE C — No match:
   },
   {
     "id": "yearly_plan_by_project",
-    "sql": "SELECT project, SUM(CAST(budget AS DECIMAL(18,2))) AS planned_revenue FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY planned_revenue DESC;",
+    "sql": "SELECT project, SUM(CAST(budget AS DECIMAL(18,2))) AS planned_revenue FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY planned_revenue DESC;",
     "params": ["start_datetime", "end_datetime"],
     "keywords": [
       "yearly plan for revenue",
@@ -185,7 +199,7 @@ CASE C — No match:
   },
   {
     "id": "traffic_variance_vs_plan",
-    "sql": "WITH params AS(SELECT CAST('{start_datetime}' AS datetime) AS start_dt, CAST('{end_datetime}' AS datetime) AS end_dt, CAST('{start_date}' AS date) AS start_date), fiscal AS(SELECT start_dt, end_dt, CASE WHEN MONTH(start_date)<4 THEN YEAR(start_date)-1 ELSE YEAR(start_date) END AS fiscal_start_year FROM params), budget AS(SELECT CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END AS project_name, SUM(CAST([Traffic Budgets] AS DECIMAL(18,6))) AS planned_traffic FROM dbo.Budget_Traffic AS bt CROSS JOIN fiscal WHERE bt.[Year]=CONCAT('FY',RIGHT(CAST(fiscal.fiscal_start_year AS char(4)),2),'-',RIGHT(CAST(fiscal.fiscal_start_year+1 AS char(4)),2)) GROUP BY CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END), actual AS(SELECT CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END AS project_name, SUM(COALESCE(dt.traffic_count,0)) AS actual_traffic FROM dbo.daily_transaction_final AS dt CROSS JOIN params AS p WHERE dt.transaction_date_time>=p.start_dt AND dt.transaction_date_time<=p.end_dt GROUP BY CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END) SELECT CASE WHEN COALESCE(a.project_name,b.project_name)='AJTL' THEN 'CSJTPL' ELSE COALESCE(a.project_name,b.project_name) END AS project_name, ROUND(COALESCE(b.planned_traffic,0),2) AS planned_traffic, COALESCE(a.actual_traffic,0) AS actual_traffic, COALESCE(a.actual_traffic,0)-COALESCE(b.planned_traffic,0) AS variance_traffic, CASE WHEN COALESCE(b.planned_traffic,0)=0 THEN NULL ELSE ROUND((COALESCE(a.actual_traffic,0)-COALESCE(b.planned_traffic,0))*100.0/NULLIF(COALESCE(b.planned_traffic,0),0),2) END AS variance_pct, CASE WHEN COALESCE(b.planned_traffic,0)=0 THEN NULL ELSE ROUND(COALESCE(a.actual_traffic,0)*100.0/NULLIF(COALESCE(b.planned_traffic,0),0),2) END AS achievement_pct FROM actual AS a FULL OUTER JOIN budget AS b ON b.project_name=a.project_name ORDER BY project_name;",
+    "sql": "WITH params AS(SELECT CAST('{start_datetime}' AS datetime) AS start_dt, CAST('{end_datetime}' AS datetime) AS end_dt, CAST('{start_date}' AS date) AS start_date), fiscal AS(SELECT start_dt, end_dt, CASE WHEN MONTH(start_date)<4 THEN YEAR(start_date)-1 ELSE YEAR(start_date) END AS fiscal_start_year FROM params), budget AS(SELECT CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END AS project_name, SUM(CAST([Traffic Budgets] AS DECIMAL(18,6))) AS planned_traffic FROM proddb.dbo.Budget_Traffic AS bt CROSS JOIN fiscal WHERE bt.[Year]=CONCAT('FY',RIGHT(CAST(fiscal.fiscal_start_year AS char(4)),2),'-',RIGHT(CAST(fiscal.fiscal_start_year+1 AS char(4)),2)) GROUP BY CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END), actual AS(SELECT CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END AS project_name, SUM(COALESCE(dt.traffic_count,0)) AS actual_traffic FROM proddb.dbo.daily_transaction_final AS dt CROSS JOIN params AS p WHERE dt.transaction_date_time>=p.start_dt AND dt.transaction_date_time<=p.end_dt GROUP BY CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END) SELECT CASE WHEN COALESCE(a.project_name,b.project_name)='AJTL' THEN 'CSJTPL' ELSE COALESCE(a.project_name,b.project_name) END AS project_name, ROUND(COALESCE(b.planned_traffic,0),2) AS planned_traffic, COALESCE(a.actual_traffic,0) AS actual_traffic, COALESCE(a.actual_traffic,0)-COALESCE(b.planned_traffic,0) AS variance_traffic, CASE WHEN COALESCE(b.planned_traffic,0)=0 THEN NULL ELSE ROUND((COALESCE(a.actual_traffic,0)-COALESCE(b.planned_traffic,0))*100.0/NULLIF(COALESCE(b.planned_traffic,0),0),2) END AS variance_pct, CASE WHEN COALESCE(b.planned_traffic,0)=0 THEN NULL ELSE ROUND(COALESCE(a.actual_traffic,0)*100.0/NULLIF(COALESCE(b.planned_traffic,0),0),2) END AS achievement_pct FROM actual AS a FULL OUTER JOIN budget AS b ON b.project_name=a.project_name ORDER BY project_name;",
     "params": ["start_datetime", "end_datetime", "start_date"],
     "keywords": [
       "traffic variance planned vs actual",
@@ -202,7 +216,7 @@ CASE C — No match:
   },
   {
     "id": "daily_pcu_traffic",
-    "sql": "SELECT TOP ({limit}) CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, CAST(transaction_date_time AS date) AS traffic_date, SUM(COALESCE(traffic_count,0)) AS total_traffic_count, SUM(CAST(COALESCE(pcu_traffic_charged,0) AS DECIMAL(18,2))) AS daily_pcu_traffic FROM dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, CAST(transaction_date_time AS date) ORDER BY traffic_date DESC, project_name;",
+    "sql": "SELECT TOP ({limit}) CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, CAST(transaction_date_time AS date) AS traffic_date, SUM(COALESCE(traffic_count,0)) AS total_traffic_count, SUM(CAST(COALESCE(pcu_traffic_charged,0) AS DECIMAL(18,2))) AS daily_pcu_traffic FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, CAST(transaction_date_time AS date) ORDER BY traffic_date DESC, project_name;",
     "params": ["limit", "start_datetime", "end_datetime"],
     "keywords": [
       "traffic pcu per day",
@@ -215,7 +229,7 @@ CASE C — No match:
   },
   {
     "id": "average_daily_traffic",
-    "sql": "WITH daily_totals AS(SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, CAST(transaction_date_time AS date) AS traffic_date, SUM(COALESCE(traffic_count,0)) AS daily_traffic_count FROM dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, CAST(transaction_date_time AS date)) SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, ROUND(AVG(CAST(daily_traffic_count AS DECIMAL(18,2))),2) AS avg_daily_traffic_count FROM daily_totals GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END ORDER BY project_name;",
+    "sql": "WITH daily_totals AS(SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, CAST(transaction_date_time AS date) AS traffic_date, SUM(COALESCE(traffic_count,0)) AS daily_traffic_count FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, CAST(transaction_date_time AS date)) SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, ROUND(AVG(CAST(daily_traffic_count AS DECIMAL(18,2))),2) AS avg_daily_traffic_count FROM daily_totals GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END ORDER BY project_name;",
     "params": ["start_datetime", "end_datetime"],
     "keywords": [
       "average daily traffic",
@@ -226,7 +240,7 @@ CASE C — No match:
   },
   {
     "id": "yesterday_revenue_traffic",
-    "sql": "SELECT project, plaza, CAST([date] AS date) AS revenue_date, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2))) AS total_revenue, SUM(COALESCE(traffic_count,0)) AS total_traffic FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project, plaza, CAST([date] AS date) ORDER BY project, plaza;",
+    "sql": "SELECT project, plaza, CAST([date] AS date) AS revenue_date, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2))) AS total_revenue, SUM(COALESCE(traffic_count,0)) AS total_traffic FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project, plaza, CAST([date] AS date) ORDER BY project, plaza;",
     "params": ["start_datetime", "end_datetime"],
     "keywords": [
       "yesterday revenue and traffic",
@@ -241,7 +255,7 @@ CASE C — No match:
   },
   {
     "id": "revenue_trend_vs_budget",
-    "sql": "WITH revenue AS(SELECT CAST([date] AS date) AS revenue_date, project, TRY_CONVERT(DECIMAL(18,2),budget) AS planned_revenue, COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) AS actual_revenue FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}') SELECT TOP ({limit}) revenue_date, project, SUM(COALESCE(planned_revenue,0)) AS planned_revenue, SUM(actual_revenue) AS actual_revenue, SUM(actual_revenue)-SUM(COALESCE(planned_revenue,0)) AS variance_amount, CASE WHEN SUM(COALESCE(planned_revenue,0))=0 THEN NULL ELSE ROUND((SUM(actual_revenue)-SUM(COALESCE(planned_revenue,0)))*100.0/NULLIF(SUM(COALESCE(planned_revenue,0)),0),2) END AS variance_pct FROM revenue GROUP BY revenue_date, project ORDER BY revenue_date DESC, project;",
+    "sql": "WITH revenue AS(SELECT CAST([date] AS date) AS revenue_date, project, TRY_CONVERT(DECIMAL(18,2),budget) AS planned_revenue, COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) AS actual_revenue FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}') SELECT TOP ({limit}) revenue_date, project, SUM(COALESCE(planned_revenue,0)) AS planned_revenue, SUM(actual_revenue) AS actual_revenue, SUM(actual_revenue)-SUM(COALESCE(planned_revenue,0)) AS variance_amount, CASE WHEN SUM(COALESCE(planned_revenue,0))=0 THEN NULL ELSE ROUND((SUM(actual_revenue)-SUM(COALESCE(planned_revenue,0)))*100.0/NULLIF(SUM(COALESCE(planned_revenue,0)),0),2) END AS variance_pct FROM revenue GROUP BY revenue_date, project ORDER BY revenue_date DESC, project;",
     "params": ["limit", "start_datetime", "end_datetime"],
     "keywords": [
       "revenue trend vs budget",
@@ -254,7 +268,7 @@ CASE C — No match:
   },
   {
     "id": "fastag_collection_percentage",
-    "sql": "WITH revenue AS(SELECT project, plaza, COALESCE(fastag,0) AS fastag_amount, CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) AS total_revenue FROM dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}') SELECT project, plaza, SUM(fastag_amount) AS fastag_collection, SUM(total_revenue) AS total_revenue, CASE WHEN SUM(total_revenue)=0 THEN NULL ELSE ROUND(SUM(fastag_amount)*100.0/NULLIF(SUM(total_revenue),0),2) END AS fastag_pct FROM revenue GROUP BY project, plaza ORDER BY project, plaza;",
+    "sql": "WITH revenue AS(SELECT project, plaza, COALESCE(fastag,0) AS fastag_amount, CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) AS total_revenue FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}') SELECT project, plaza, SUM(fastag_amount) AS fastag_collection, SUM(total_revenue) AS total_revenue, CASE WHEN SUM(total_revenue)=0 THEN NULL ELSE ROUND(SUM(fastag_amount)*100.0/NULLIF(SUM(total_revenue),0),2) END AS fastag_pct FROM revenue GROUP BY project, plaza ORDER BY project, plaza;",
     "params": ["start_datetime", "end_datetime"],
     "keywords": [
       "fastag collection percentage",
@@ -265,7 +279,7 @@ CASE C — No match:
   },
   {
     "id": "last_month_revenue_traffic",
-    "sql": "WITH bounds AS(SELECT DATEADD(month,-1,DATEFROMPARTS(YEAR(EOMONTH('{end_datetime}')),MONTH(EOMONTH('{end_datetime}')),1)) AS period_start, DATEFROMPARTS(YEAR(EOMONTH('{end_datetime}')),MONTH(EOMONTH('{end_datetime}')),1) AS period_end), revenue AS(SELECT r.project, r.plaza, CAST(r.[date] AS date) AS revenue_date, COALESCE(r.traffic_count,0) AS traffic_count, COALESCE(TRY_CONVERT(DECIMAL(18,2),r.cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),r.double_penalty),0) AS revenue_amount FROM dbo.ods_tmsdata_revenue AS r CROSS JOIN bounds AS b WHERE r.[date]>=b.period_start AND r.[date]<b.period_end) SELECT project, plaza, SUM(revenue_amount) AS total_revenue, SUM(traffic_count) AS total_traffic FROM revenue GROUP BY project, plaza ORDER BY project, plaza;",
+    "sql": "WITH bounds AS(SELECT DATEADD(month,-1,DATEFROMPARTS(YEAR(EOMONTH('{end_datetime}')),MONTH(EOMONTH('{end_datetime}')),1)) AS period_start, DATEFROMPARTS(YEAR(EOMONTH('{end_datetime}')),MONTH(EOMONTH('{end_datetime}')),1) AS period_end), revenue AS(SELECT r.project, r.plaza, CAST(r.[date] AS date) AS revenue_date, COALESCE(r.traffic_count,0) AS traffic_count, COALESCE(TRY_CONVERT(DECIMAL(18,2),r.cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),r.pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),r.double_penalty),0) AS revenue_amount FROM proddb.dbo.ods_tmsdata_revenue AS r CROSS JOIN bounds AS b WHERE r.[date]>=b.period_start AND r.[date]<b.period_end) SELECT project, plaza, SUM(revenue_amount) AS total_revenue, SUM(traffic_count) AS total_traffic FROM revenue GROUP BY project, plaza ORDER BY project, plaza;",
     "params": ["end_datetime"],
     "keywords": [
       "last month revenue and traffic",
@@ -283,28 +297,40 @@ Always remain human-like and domain-restricted.
 """
 
 DEFAULT_SESSION_NAME = os.environ.get("CHAT_DEFAULT_SESSION", "default")
-DEFAULT_PROVIDER = os.environ.get("CHAT_DEFAULT_PROVIDER", "gemini")
-DEFAULT_GEMINI_MODEL = os.environ.get("GEMINI_MODEL_NAME", "gemini-2.5-flash")
-DEFAULT_OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL_NAME", "phi3:latest")
-DB_PATH = os.environ.get("CHAT_DB_PATH", os.path.join(os.path.dirname(__file__), "database.db"))
+AI_MODEL = os.environ.get("AI_MODEL")
+DB_PATH = os.environ.get(
+    "CHAT_DB_PATH", os.path.join(os.path.dirname(__file__), "database.db")
+)
 DOMAIN_KNOWLEDGE_PATH = os.environ.get(
-    "DOMAIN_KNOWLEDGE_PATH", os.path.join(os.path.dirname(__file__), "domain_knowledge.json")
+    "DOMAIN_KNOWLEDGE_PATH",
+    os.path.join(os.path.dirname(__file__), "domain_knowledge.json"),
 )
 _DOMAIN_KNOWLEDGE_CACHE: Optional[str] = None
 
 
-def get_ollama_client(api_key: Optional[str] = None) -> OpenAI:
-    """
-    Create an OpenAI-compatible client that talks to a locally running Ollama server.
-    The Ollama daemon listens on http://localhost:11434 by default and exposes an
-    OpenAI-compatible API surface under /v1.
-    """
-    base_url = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434/v1")
-    resolved_api_key = api_key or os.environ.get("OLLAMA_API_KEY", "ollama")
-    return OpenAI(base_url=base_url, api_key=resolved_api_key)
+
+tools = [
+    {
+        "type": "function",
+        "function": {
+            "name": "execute_query",
+            "description": "Execute SQL query to retrive data from MS SQL Database",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sql_query": {
+                        "type": "string",
+                        "description": "SQL query for user question",
+                    },
+                },
+                "required": ["sql_query"],
+            },
+        },
+    }
+]
 
 
-def get_gemini_client(api_key: Optional[str] = None) -> OpenAI:
+def get_gemini_client() -> OpenAI:
     """
     Instantiate an OpenAI SDK client configured for the Gemini OpenAI-compatible endpoint.
     """
@@ -312,13 +338,43 @@ def get_gemini_client(api_key: Optional[str] = None) -> OpenAI:
         "GEMINI_BASE_URL",
         "https://generativelanguage.googleapis.com/v1beta/openai",
     )
-    resolved_api_key = api_key or os.environ.get("GEMINI_API_KEY")
-    if not resolved_api_key:
-        raise RuntimeError(
-            "Missing Gemini API key. Set GEMINI_API_KEY or pass api_key explicitly."
-        )
-    return OpenAI(base_url=base_url, api_key=resolved_api_key)
+    return OpenAI(base_url=base_url, api_key=os.environ.get("API_KEY"))
 
+
+
+
+def get_mssql_connection() -> pyodbc.Connection:
+    return pyodbc.connect(CONNECTION_STRING)
+
+def rows_to_dicts(cursor: pyodbc.Cursor, rows: Iterable[tuple]) -> List[Dict[str, Any]]:
+    columns = [col[0] for col in cursor.description]
+    results: List[Dict[str, Any]] = []
+    for row in rows:
+        record: Dict[str, Any] = {}
+        for idx, value in enumerate(row):
+            if isinstance(value, Decimal):
+                coerced: Any = float(value)
+            elif isinstance(value, datetime):
+                coerced = value.isoformat()
+            elif isinstance(value, date):
+                coerced = value.isoformat()
+            else:
+                coerced = value
+            record[columns[idx]] = coerced
+        results.append(record)
+    return results
+
+def execute_query(sql_query):
+    with get_mssql_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(sql_query)
+        fetched = cursor.fetchmany(MAX_RESULT_ROWS)
+        rows = rows_to_dicts(cursor, fetched)
+        if cursor.fetchone():
+            raise ValueError(
+                f"Query returned more than {MAX_RESULT_ROWS} rows. Refine your question or add a limit."
+            )
+        return rows
 
 def get_db_connection(db_path: Optional[str] = None) -> sqlite3.Connection:
     """Return a SQLite connection with rows accessible by column name."""
@@ -364,7 +420,9 @@ def get_or_create_session(session_name: str, *, db_path: Optional[str] = None) -
         conn.close()
 
 
-def fetch_chat_history(session_id: int, *, db_path: Optional[str] = None) -> List[Tuple[str, str]]:
+def fetch_chat_history(
+    session_id: int, *, db_path: Optional[str] = None
+) -> List[Tuple[str, str]]:
     """Return prior messages for the session ordered by timestamp/id."""
     conn = get_db_connection(db_path)
     try:
@@ -408,14 +466,14 @@ def build_chat_payload(
     payload: List[dict] = []
     if system_prompt:
         payload.append({"role": "system", "content": system_prompt})
-    knowledge = load_domain_knowledge()
-    if knowledge:
-        payload.append(
-            {
-                "role": "system",
-                "content": "Domain knowledge catalog for SQL templates:\n" + knowledge,
-            }
-        )
+    # knowledge = load_domain_knowledge()
+    # if knowledge:
+    #     payload.append(
+    #         {
+    #             "role": "system",
+    #             "content": "Domain knowledge catalog for SQL templates:\n" + knowledge,
+    #         }
+    #     )
     for sender, text in history:
         role = "user" if sender == "user" else "assistant"
         payload.append({"role": role, "content": text})
@@ -426,11 +484,7 @@ def build_chat_payload(
 def chat_with_memory(
     session_name: str,
     user_message: str,
-    *,
-    model: Optional[str] = None,
     system_prompt: Optional[str] = DEFAULT_SYSTEM_PROMPT,
-    api_key: Optional[str] = None,
-    provider: Optional[str] = None,
 ) -> str:
     """
     Call the selected model provider using conversation history stored in SQLite
@@ -439,32 +493,32 @@ def chat_with_memory(
     session_id = get_or_create_session(session_name)
     history = fetch_chat_history(session_id)
     payload = build_chat_payload(history, user_message, system_prompt=system_prompt)
-
-    active_provider = (provider or DEFAULT_PROVIDER).lower()
-    if active_provider == "ollama":
-        client = get_ollama_client(api_key=api_key)
-        active_model = model or DEFAULT_OLLAMA_MODEL
-    else:
-        client = get_gemini_client(api_key=api_key)
-        active_model = model or DEFAULT_GEMINI_MODEL
-
-    # To switch back to the local Ollama model quickly, comment out the Gemini block above
-    # and restore the following two lines:
-    # client = get_ollama_client(api_key=api_key)
-    # active_model = model or DEFAULT_OLLAMA_MODEL
+    client = get_gemini_client()
 
     response = client.chat.completions.create(
-        model=active_model,
+        model=AI_MODEL,
         messages=payload,
+        tools=tools,
+        # tool_choice="auto",
         temperature=0.3,
     )
-    assistant_reply = response.choices[0].message.content.strip()
+    if response.choices[0].finish_reason == 'tool_calls':
+      tool_call = response.choices[0].message.tool_calls[0]
+      function_name = tool_call.function.name
+      function_args_json = tool_call.function.arguments
+      function_args = json.loads(function_args_json)
+      if function_name == 'execute_query':
+        result = execute_query(function_args['sql_query'])
+        print(result)
+      return "Query"
+    else:
+      assistant_reply = response.choices[0].message.content.strip()
 
-    persist_messages(
-        session_id,
-        [("user", user_message), ("ai", assistant_reply)],
-    )
-    return assistant_reply
+      persist_messages(
+          session_id,
+          [("user", user_message), ("ai", assistant_reply)],
+      )
+      return assistant_reply
 
 
 def main() -> None:
@@ -476,51 +530,16 @@ def main() -> None:
         default=DEFAULT_SESSION_NAME,
         help="Logical chat session identifier (default: %(default)s).",
     )
-    parser.add_argument(
-        "--provider",
-        choices=["gemini", "ollama"],
-        default=DEFAULT_PROVIDER,
-        help="Model provider to use (default: %(default)s).",
-    )
-    parser.add_argument(
-        "--model",
-        help="Override the model name for the selected provider.",
-    )
-    parser.add_argument(
-        "--api-key",
-        dest="api_key",
-        help="Explicit API key for the selected provider (falls back to env).",
-    )
-    parser.add_argument(
-        "--once",
-        action="store_true",
-        help="Send a single prompt instead of staying in the chat loop.",
-    )
-    parser.add_argument(
-        "message",
-        nargs="?",
-        help="Optional initial message to send (default: prompt for input).",
-    )
+
     args = parser.parse_args()
 
     def run_turn(user_input: str) -> None:
         reply = chat_with_memory(
             args.session,
             user_input,
-            model=args.model,
-            api_key='AIzaSyDYyR9yUAfxZ0jgov16IDPxYgkmahiUxGM',
-            provider=args.provider,
         )
         print(f"Assistant: {reply}")
 
-    if args.once:
-        initial = args.message or input("You: ")
-        run_turn(initial)
-        return
-
-    print("Type 'exit' to leave the chat.")
-    if args.message:
-        run_turn(args.message)
     while True:
         user_input = input("You: ")
         if user_input.strip().lower() == "exit":
