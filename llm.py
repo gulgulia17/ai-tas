@@ -400,6 +400,149 @@ def load_domain_knowledge(path: Optional[str] = None) -> Optional[str]:
         return None
 
 
+# ---- Helpers for columns/chart (for frontend auto-render) -----------------
+
+def _build_column_definitions(keys: List[str]) -> List[Dict[str, str]]:
+    columns: List[Dict[str, str]] = []
+    for key in keys:
+        raw_label = key.replace("_", " ").strip() or key
+        words = [word.capitalize() for word in raw_label.split()]
+        label = " ".join(words)
+        lower_key = key.lower()
+        if "pct" in lower_key or "percent" in lower_key:
+            label = label.replace("Pct", "%").replace("Percent", "%")
+            if "%" not in label:
+                label = f"{label} %"
+        if any(token in lower_key for token in ("revenue", "budget", "amount")):
+            if "Lakhs" not in label:
+                label = f"{label} (In Lakhs)"
+        columns.append({"key": key, "label": label})
+    return columns
+
+
+def _derive_chart_from_rows(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if not rows:
+        return None
+    sample = rows[0]
+    string_keys = [k for k, v in sample.items() if isinstance(v, (str, datetime))]
+    numeric_keys = [k for k, v in sample.items() if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    if not string_keys or not numeric_keys:
+        return None
+    label_key = string_keys[0]
+    value_key = numeric_keys[0]
+    labels: List[str] = []
+    values: List[float] = []
+    for row in rows:
+        label = row.get(label_key)
+        value = row.get(value_key)
+        if label is None or value is None:
+            continue
+        try:
+            values.append(float(value))
+        except (TypeError, ValueError):
+            return None
+        labels.append(str(label))
+    if not labels or not values:
+        return None
+    return {
+        "type": "bar",
+        "label": value_key.replace("_", " ").title(),
+        "labels": labels,
+        "data": values,
+    }
+
+
+def _build_history_payload_only(
+    history: Sequence[Tuple[str, str]],
+    *,
+    system_prompt: Optional[str] = DEFAULT_SYSTEM_PROMPT,
+) -> List[dict]:
+    messages: List[dict] = []
+    if system_prompt:
+        messages.append({"role": "system", "content": system_prompt})
+    for sender, text in history:
+        role = "user" if sender == "user" else "assistant"
+        messages.append({"role": role, "content": text})
+    return messages
+
+
+def chat_with_memory_by_session_id(
+    session_id: int,
+    user_message: str,
+    system_prompt: Optional[str] = DEFAULT_SYSTEM_PROMPT,
+) -> Dict[str, Any]:
+    """
+    Session-ID aware chat call that reads existing history from SQLite (including
+    the latest user message already stored by the web app), calls the model with
+    tool support, and returns a structured payload suitable for the frontend.
+
+    Returns dict with keys:
+      - status: "ok" | "error"
+      - mode: "chat" | "data"
+      - answer: str (assistant text if any)
+      - rows: List[Dict] | None
+      - columns: List[{key,label}] | None
+      - chart: Dict | None
+      - sql: str | None
+    """
+    try:
+        history = fetch_chat_history(session_id)
+    except Exception as exc:
+        return {"status": "error", "message": f"History load failed: {exc}"}
+
+    messages = _build_history_payload_only(history, system_prompt=system_prompt)
+    client = get_gemini_client()
+
+    response = client.chat.completions.create(
+        model=AI_MODEL,
+        messages=messages,
+        tools=tools,
+        temperature=0.3,
+    )
+
+    choice = response.choices[0]
+    # Tool call path: execute and return structured rows
+    if getattr(choice, "finish_reason", None) == "tool_calls":
+        tool_call = choice.message.tool_calls[0]
+        function_name = tool_call.function.name
+        function_args_json = tool_call.function.arguments
+        try:
+            function_args = json.loads(function_args_json)
+        except Exception:
+            function_args = {}
+        if function_name == "execute_query" and "sql_query" in function_args:
+            sql_query = function_args["sql_query"]
+            try:
+                rows = execute_query(sql_query)
+            except Exception as exc:
+                return {"status": "error", "message": str(exc)}
+            columns = _build_column_definitions(list(rows[0].keys())) if rows else []
+            chart = _derive_chart_from_rows(rows)
+            return {
+                "status": "ok",
+                "mode": "data",
+                "answer": "Here are the results.",
+                "rows": rows,
+                "columns": columns,
+                "chart": chart,
+                "sql": sql_query,
+            }
+        # Unknown tool or bad args
+        return {"status": "error", "message": "Invalid tool invocation."}
+
+    # Normal assistant reply
+    assistant_reply = choice.message.content.strip() if getattr(choice, "message", None) else ""
+    return {
+        "status": "ok",
+        "mode": "chat",
+        "answer": assistant_reply,
+        "rows": None,
+        "columns": None,
+        "chart": None,
+        "sql": None,
+    }
+
+
 def get_or_create_session(session_name: str, *, db_path: Optional[str] = None) -> int:
     """Fetch the chat session id or create a new session row when absent."""
     conn = get_db_connection(db_path)

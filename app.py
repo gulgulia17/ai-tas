@@ -28,7 +28,7 @@ from flask import (
     url_for,
     jsonify,
 )
-from sql_rag import run as sql_rag_run
+from llm import chat_with_memory_by_session_id as llm_chat
 
 BASE_DIR = Path(__file__).resolve().parent
 DATABASE_PATH = BASE_DIR / "database.db"
@@ -468,6 +468,54 @@ def run_sql_rag(question: str) -> Tuple[str, Optional[Dict[str, Any]]]:
     final_answer = answer or "I hope that helps."
     return final_answer, (metadata or None)
 
+
+def run_llm_bridge(question: str, session_id: int) -> Tuple[str, Optional[Dict[str, Any]]]:
+    """
+    Bridge to llm.py: calls session-id aware chat, then adapts the result to
+    answer + metadata format our UI expects (rows/columns/chart), enabling
+    auto table and chart rendering like before.
+    """
+    try:
+        result = llm_chat(session_id, question)
+    except Exception as exc:  # noqa: BLE001
+        return (f"LLM call failed: {exc}", None)
+
+    if not isinstance(result, dict) or result.get("status") != "ok":
+        message = (result.get("message") if isinstance(result, dict) else None) or "I couldn't process that just now."
+        return (message, None)
+
+    mode = result.get("mode")
+    if mode == "chat":
+        return (result.get("answer") or "", None)
+
+    # data mode
+    rows = result.get("rows") or []
+    if not rows:
+        return ((result.get("answer") or "No data found."), None)
+
+    # Format rows (₹ and % labeling preservation handled by columns)
+    serializable_rows = [format_for_metadata(r) for r in rows]
+
+    columns = result.get("columns")
+    if not columns and serializable_rows:
+        columns = build_column_definitions(list(serializable_rows[0].keys()))
+
+    chart = result.get("chart")
+    if not chart:
+        chart = derive_chart_from_rows(rows)
+
+    metadata: Dict[str, Any] = {
+        "rows": serializable_rows,
+        "columns": columns or [],
+    }
+    if chart:
+        metadata["chart"] = chart
+    if result.get("sql"):
+        metadata["sql"] = result.get("sql")
+
+    answer_text = result.get("answer") or "Here is the data."
+    return (answer_text, metadata)
+
 # --- Message helpers ------------------------------------------------------
 
 
@@ -757,7 +805,7 @@ def send_message():
 
     create_message(db, session_id, "user", prompt)
 
-    ai_reply, metadata = run_sql_rag(prompt)
+    ai_reply, metadata = run_llm_bridge(prompt, session_id)
     create_message(db, session_id, "ai", ai_reply, metadata=metadata)
 
     session["current_session_id"] = session_id
@@ -795,7 +843,7 @@ def api_send_message():
         return jsonify({"status": "error", "error": "Message cannot be empty."}), 400
 
     user_message = create_message(db, session_id, "user", prompt)
-    ai_reply, metadata = run_sql_rag(prompt)
+    ai_reply, metadata = run_llm_bridge(prompt, session_id)
     ai_message = create_message(db, session_id, "ai", ai_reply, metadata=metadata)
 
     session["current_session_id"] = session_id
