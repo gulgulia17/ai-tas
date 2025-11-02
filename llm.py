@@ -1,7 +1,7 @@
 import argparse
 import os
 import sqlite3
-# from datetime import datetime
+from datetime import datetime as DTOBJ
 from typing import List, Optional, Sequence, Tuple
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -412,7 +412,7 @@ def get_or_create_session(session_name: str, *, db_path: Optional[str] = None) -
         row = cur.fetchone()
         if row:
             return row["id"]
-        created_at = datetime.now(datetime.IST)
+        created_at = DTOBJ.datetime.now(datetime.IST)
         cur = conn.execute(
             "INSERT INTO chat_sessions (session_name, created_at) VALUES (?, ?)",
             (session_name, created_at),
@@ -448,7 +448,7 @@ def persist_messages(
     """Store message tuples of (sender, text) for the specified session."""
     conn = get_db_connection(db_path)
     try:
-        now = datetime.utcnow().isoformat()
+        now = DTOBJ.utcnow().isoformat()
         conn.executemany(
             "INSERT INTO messages (session_id, sender, message_text, timestamp, metadata) "
             "VALUES (?, ?, ?, ?, NULL)",
