@@ -634,12 +634,12 @@ def upsert_env_var(env_path: Path, key: str, value: str) -> tuple[bool, str]:
             content = env_path.read_text().splitlines()
             for line in content:
                 if line.strip().startswith(f"{key}="):
-                    lines.append(f"{key}={value}")
+                    lines.append(f'{key}="{value}"')
                     found = True
                 else:
                     lines.append(line)
         if not found:
-            lines.append(f"{key}={value}")
+            lines.append(f'{key}="{value}"')
         env_path.parent.mkdir(parents=True, exist_ok=True)
         env_path.write_text("\n".join(lines) + "\n")
         return True, "Updated .env successfully."
