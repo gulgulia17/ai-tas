@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 import json
 import pyodbc
+from datetime import date, datetime, timedelta, time as dt_time
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, TypedDict
 from decimal import Decimal
 
@@ -411,7 +412,7 @@ def get_or_create_session(session_name: str, *, db_path: Optional[str] = None) -
         row = cur.fetchone()
         if row:
             return row["id"]
-        created_at = datetime.utcnow().isoformat()
+        created_at = datetime.datetime.now(datetime.IST)
         cur = conn.execute(
             "INSERT INTO chat_sessions (session_name, created_at) VALUES (?, ?)",
             (session_name, created_at),
