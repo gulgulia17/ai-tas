@@ -578,7 +578,7 @@ def chat_with_memory_by_session_id(
                 except Exception:
                     pass
             except Exception as exc:
-                return {"status": "error", "message": str(exc)}
+                return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?"}
             columns = _build_column_definitions(list(rows[0].keys())) if rows else []
             chart = _derive_chart_from_rows(rows)
             # Try to produce a brief description highlighting that figures are in Cr
@@ -742,7 +742,8 @@ def chat_with_memory(
         try:
           append_query_log(user_message, sql_query, None)
         except Exception:
-          pass
+            return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?"}
+
         print(result)
       return "Query"
     else:
