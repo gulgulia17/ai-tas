@@ -134,8 +134,13 @@ def ensure_message_metadata_column(db: sqlite3.Connection) -> None:
 
 CURRENCY_KEYWORDS = (
     "amount",
+    "amt",
     "revenue",
     "budget",
+    "collection",
+    "cost",
+    "expense",
+    "expenses",
 )
 
 
@@ -245,9 +250,9 @@ def build_column_definitions(keys: List[str]) -> List[Dict[str, str]]:
             label = label.replace("Pct", "%").replace("Percent", "%")
             if "%" not in label:
                 label = f"{label} %"
-        if any(token in lower_key for token in ("revenue", "budget", "amount")):
-            if "Lakhs" not in label:
-                label = f"{label} (In Lakhs)"
+        if any(token in lower_key for token in ("revenue", "budget", "amount", "amt", "collection", "cost", "expense", "expenses")):
+            if "Cr" not in label:
+                label = f"{label} (In Cr)"
         columns.append({"key": key, "label": label})
     return columns
 

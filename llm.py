@@ -17,6 +17,18 @@ load_dotenv()
 
 MAX_RESULT_ROWS = int(os.environ.get("SQL_RESULT_LIMIT", "1000"))
 
+# Columns considered currency/amount-like for unit conversion to Crores (Cr)
+CURRENCY_TOKENS = (
+    "amount",
+    "amt",
+    "revenue",
+    "budget",
+    "collection",
+    "cost",
+    "expense",
+    "expenses",
+)
+
 CONNECTION_STRING = (
     "DRIVER={ODBC Driver 17 for SQL Server};"
     f"SERVER={os.getenv('SQL_SERVER')};"
@@ -202,7 +214,7 @@ CASE C — No match:
   },
   {
     "id": "traffic_variance_vs_plan",
-    "sql": "WITH params AS(SELECT CAST('{start_datetime}' AS datetime) AS start_dt, CAST('{end_datetime}' AS datetime) AS end_dt, CAST('{start_date}' AS date) AS start_date), fiscal AS(SELECT start_dt, end_dt, CASE WHEN MONTH(start_date)<4 THEN YEAR(start_date)-1 ELSE YEAR(start_date) END AS fiscal_start_year FROM params), budget AS(SELECT CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END AS project_name, SUM(CAST([Traffic Budgets] AS DECIMAL(18,6))) AS planned_traffic FROM proddb.dbo.Budget_Traffic AS bt CROSS JOIN fiscal WHERE bt.[Year]=CONCAT('FY',RIGHT(CAST(fiscal.fiscal_start_year AS char(4)),2),'-',RIGHT(CAST(fiscal.fiscal_start_year+1 AS char(4)),2)) GROUP BY CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END), actual AS(SELECT CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END AS project_name, SUM(COALESCE(dt.traffic_count,0)) AS actual_traffic FROM proddb.dbo.daily_transaction_final AS dt CROSS JOIN params AS p WHERE dt.transaction_date_time>=p.start_dt AND dt.transaction_date_time<=p.end_dt GROUP BY CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END) SELECT CASE WHEN COALESCE(a.project_name,b.project_name)='AJTL' THEN 'CSJTPL' ELSE COALESCE(a.project_name,b.project_name) END AS project_name, ROUND(COALESCE(b.planned_traffic,0),2) AS planned_traffic, COALESCE(a.actual_traffic,0) AS actual_traffic, COALESCE(a.actual_traffic,0)-COALESCE(b.planned_traffic,0) AS variance_traffic, CASE WHEN COALESCE(b.planned_traffic,0)=0 THEN NULL ELSE ROUND((COALESCE(a.actual_traffic,0)-COALESCE(b.planned_traffic,0))*100.0/NULLIF(COALESCE(b.planned_traffic,0),0),2) END AS variance_pct, CASE WHEN COALESCE(b.planned_traffic,0)=0 THEN NULL ELSE ROUND(COALESCE(a.actual_traffic,0)*100.0/NULLIF(COALESCE(b.planned_traffic,0),0),2) END AS achievement_pct FROM actual AS a FULL OUTER JOIN budget AS b ON b.project_name=a.project_name ORDER BY project_name;",
+    "sql": "WITH params AS(SELECT CAST('{start_datetime}' AS datetime) AS start_dt, CAST('{end_datetime}' AS datetime) AS end_dt, CAST('{start_date}' AS date) AS start_date), fiscal AS(SELECT start_dt, end_dt, CASE WHEN MONTH(start_date)<4 THEN YEAR(start_date)-1 ELSE YEAR(start_date) END AS fiscal_start_year FROM params), budget AS(SELECT CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END AS project_name, SUM(CAST([Traffic Budgets] AS DECIMAL(18,2))) AS planned_traffic FROM proddb.dbo.Budget_Traffic AS bt CROSS JOIN fiscal WHERE bt.[Year]=CONCAT('FY',RIGHT(CAST(fiscal.fiscal_start_year AS char(4)),2),'-',RIGHT(CAST(fiscal.fiscal_start_year+1 AS char(4)),2)) GROUP BY CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END), actual AS(SELECT CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END AS project_name, SUM(COALESCE(dt.traffic_count,0)) AS actual_traffic FROM proddb.dbo.daily_transaction_final AS dt CROSS JOIN params AS p WHERE dt.transaction_date_time>=p.start_dt AND dt.transaction_date_time<=p.end_dt GROUP BY CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END) SELECT CASE WHEN COALESCE(a.project_name,b.project_name)='AJTL' THEN 'CSJTPL' ELSE COALESCE(a.project_name,b.project_name) END AS project_name, ROUND(COALESCE(b.planned_traffic,0),2) AS planned_traffic, COALESCE(a.actual_traffic,0) AS actual_traffic, COALESCE(a.actual_traffic,0)-COALESCE(b.planned_traffic,0) AS variance_traffic, CASE WHEN COALESCE(b.planned_traffic,0)=0 THEN NULL ELSE ROUND((COALESCE(a.actual_traffic,0)-COALESCE(b.planned_traffic,0))*100.0/NULLIF(COALESCE(b.planned_traffic,0),0),2) END AS variance_pct, CASE WHEN COALESCE(b.planned_traffic,0)=0 THEN NULL ELSE ROUND(COALESCE(a.actual_traffic,0)*100.0/NULLIF(COALESCE(b.planned_traffic,0),0),2) END AS achievement_pct FROM actual AS a FULL OUTER JOIN budget AS b ON b.project_name=a.project_name ORDER BY project_name;",
     "params": ["start_datetime", "end_datetime", "start_date"],
     "keywords": [
       "traffic variance planned vs actual",
@@ -371,6 +383,20 @@ def rows_to_dicts(cursor: pyodbc.Cursor, rows: Iterable[tuple]) -> List[Dict[str
         results.append(record)
     return results
 
+
+def _convert_rows_currency_to_crore(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Return a copy of rows where amount-like numeric columns are converted to Crores (divide by 1e7)."""
+    out: List[Dict[str, Any]] = []
+    for row in rows:
+        rec: Dict[str, Any] = {}
+        for k, v in row.items():
+            if isinstance(v, (int, float)) and any(tok in k.lower() for tok in CURRENCY_TOKENS):
+                rec[k] = float(v) / 10000000.0
+            else:
+                rec[k] = v
+        out.append(rec)
+    return out
+
 def execute_query(sql_query):
     with get_mssql_connection() as conn:
         cursor = conn.cursor()
@@ -445,9 +471,9 @@ def _build_column_definitions(keys: List[str]) -> List[Dict[str, str]]:
             label = label.replace("Pct", "%").replace("Percent", "%")
             if "%" not in label:
                 label = f"{label} %"
-        if any(token in lower_key for token in ("revenue", "budget", "amount")):
-            if "Lakhs" not in label:
-                label = f"{label} (In Lakhs)"
+        if any(token in lower_key for token in ("revenue", "budget", "amount", "amt", "collection", "cost", "expense", "expenses")):
+            if "Cr" not in label:
+                label = f"{label} (In Cr)"
         columns.append({"key": key, "label": label})
     return columns
 
@@ -546,6 +572,7 @@ def chat_with_memory_by_session_id(
             sql_query = function_args["sql_query"]
             try:
                 rows = execute_query(sql_query)
+                rows = _convert_rows_currency_to_crore(rows)
                 try:
                     append_query_log(user_message, sql_query, session_id)
                 except Exception:
@@ -554,10 +581,30 @@ def chat_with_memory_by_session_id(
                 return {"status": "error", "message": str(exc)}
             columns = _build_column_definitions(list(rows[0].keys())) if rows else []
             chart = _derive_chart_from_rows(rows)
+            # Try to produce a brief description highlighting that figures are in Cr
+            try:
+                summary_messages = [
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are a helpful analyst. Summarize these tabular results in 1-2 concise sentences. "
+                            "Assume amount-like columns are Indian Rupees in Crores (₹ Cr)."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": json.dumps({"rows": rows[:50]}, ensure_ascii=False),
+                    },
+                ]
+                summary = client.chat.completions.create(
+                    model=AI_MODEL, messages=summary_messages, temperature=0.2
+                ).choices[0].message.content.strip()
+            except Exception:
+                summary = "Here are the results in ₹ Cr."
             return {
                 "status": "ok",
                 "mode": "data",
-                "answer": "Here are the results.",
+                "answer": summary,
                 "rows": rows,
                 "columns": columns,
                 "chart": chart,
@@ -691,6 +738,7 @@ def chat_with_memory(
       if function_name == 'execute_query':
         sql_query = function_args.get('sql_query')
         result = execute_query(sql_query)
+        result = _convert_rows_currency_to_crore(result)
         try:
           append_query_log(user_message, sql_query, None)
         except Exception:

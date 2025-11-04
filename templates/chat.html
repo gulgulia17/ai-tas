@@ -373,8 +373,8 @@
                         label = `${label} %`;
                     }
                 }
-                if (/(amount|revenue|budget)/i.test(lower) && !/Lakhs/i.test(label)) {
-                    label = `${label} (In Lakhs)`;
+                if (/(amount|amt|revenue|budget|collection|cost|expense|expenses)/i.test(lower) && !/Cr/i.test(label)) {
+                    label = `${label} (In Cr)`;
                 }
                 return label;
             },
