@@ -804,7 +804,7 @@ def chat_with_memory(
         try:
           append_query_log(user_message, sql_query, None)
         except Exception:
-            return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?"}
+            return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?" + sql_query}
 
         print(result)
       return "Query"
