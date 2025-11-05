@@ -578,7 +578,69 @@ def chat_with_memory_by_session_id(
                 except Exception:
                     pass
             except Exception as exc:
-                return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?"}
+                response = client.chat.completions.create(
+                    model=AI_MODEL,
+                    messages=messages,
+                    tools=tools,
+                    temperature=0.3,
+                )
+
+                choice = response.choices[0]
+                # New code same code 
+                if getattr(choice, "finish_reason", None) == "tool_calls":
+                    tool_call = choice.message.tool_calls[0]
+                    function_name = tool_call.function.name
+                    function_args_json = tool_call.function.arguments
+                    try:
+                        function_args = json.loads(function_args_json)
+                    except Exception:
+                        function_args = {}
+                    if function_name == "execute_query" and "sql_query" in function_args:
+                        sql_query = function_args["sql_query"]
+                        try:
+                            rows = execute_query(sql_query)
+                            rows = _convert_rows_currency_to_crore(rows)
+                            try:
+                                append_query_log(user_message, sql_query, session_id)
+                            except Exception:
+                                pass
+                        except Exception as exc:
+                            return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?"}
+                        columns = _build_column_definitions(list(rows[0].keys())) if rows else []
+                        chart = _derive_chart_from_rows(rows)
+                        # Try to produce a brief description highlighting that figures are in Cr
+                        try:
+                            summary_messages = [
+                                {
+                                    "role": "system",
+                                    "content": (
+                                        "You are a helpful analyst. Summarize these tabular results in 1-2 concise sentences. "
+                                        "Assume amount-like columns are Indian Rupees in Crores (₹ Cr)."
+                                    ),
+                                },
+                                {
+                                    "role": "user",
+                                    "content": json.dumps({"rows": rows[:50]}, ensure_ascii=False),
+                                },
+                            ]
+                            summary = client.chat.completions.create(
+                                model=AI_MODEL, messages=summary_messages, temperature=0.2
+                            ).choices[0].message.content.strip()
+                        except Exception:
+                            summary = "Here are the results in ₹ Cr."
+                        return {
+                            "status": "ok",
+                            "mode": "data",
+                            "answer": summary,
+                            "rows": rows,
+                            "columns": columns,
+                            "chart": chart,
+                            "sql": sql_query,
+                        }
+                    # Unknown tool or bad args
+                    return {"status": "error", "message": "Invalid tool invocation."}
+
+                #new code same code
             columns = _build_column_definitions(list(rows[0].keys())) if rows else []
             chart = _derive_chart_from_rows(rows)
             # Try to produce a brief description highlighting that figures are in Cr
