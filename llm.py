@@ -372,6 +372,11 @@ def rows_to_dicts(cursor: pyodbc.Cursor, rows: Iterable[tuple]) -> List[Dict[str
     return results
 
 def execute_query(sql_query):
+    append_query_log(
+        "Error message",
+        sql_query,
+        0
+    )
     with get_mssql_connection() as conn:
         cursor = conn.cursor()
         cursor.execute(sql_query)
