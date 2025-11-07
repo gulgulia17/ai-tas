@@ -523,6 +523,30 @@ def _build_column_definitions(
     return columns
 
 
+def _infer_years_from_rows(rows: List[Dict[str, Any]]) -> Tuple[Optional[int], Optional[int]]:
+    """Infer (previous_year, current_year) by scanning date-like fields in result rows.
+    Looks for keys containing 'date' or 'time' and parses 4-digit years from ISO-like strings.
+    """
+    years: set[int] = set()
+    for row in rows or []:
+        for k, v in row.items():
+            kl = str(k).lower()
+            if 'date' in kl or 'time' in kl:
+                if isinstance(v, str) and len(v) >= 4 and v[:4].isdigit():
+                    try:
+                        y = int(v[:4])
+                        if 2000 <= y <= 2100:
+                            years.add(y)
+                    except Exception:
+                        continue
+    if not years:
+        return (None, None)
+    ordered = sorted(years)
+    if len(ordered) == 1:
+        return (None, ordered[0])
+    return (ordered[0], ordered[-1])
+
+
 def _derive_chart_from_rows(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not rows:
         return None
@@ -891,3 +915,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
