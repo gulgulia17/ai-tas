@@ -463,11 +463,21 @@ def append_query_log(question: str, sql: str, session_id: Optional[int] = None) 
 
 def _build_column_definitions(keys: List[str]) -> List[Dict[str, str]]:
     columns: List[Dict[str, str]] = []
+    # Helper to compute fiscal year end given today (IST not required for label)
+    def _fy_end_year(d: Optional[datetime] = None, start_month: int = 4) -> int:
+        d = d or datetime.now()
+        return (d.year if d.month >= start_month else d.year - 1) + 1
+    fy_end = _fy_end_year()
     for key in keys:
         raw_label = key.replace("_", " ").strip() or key
         words = [word.capitalize() for word in raw_label.split()]
         label = " ".join(words)
         lower_key = key.lower()
+        # Add year tags for YoY-style columns when present
+        if lower_key.endswith("current_year"):
+            label = label.replace(" Current Year", f" (FY {fy_end})")
+        elif lower_key.endswith("previous_year"):
+            label = label.replace(" Previous Year", f" (FY {fy_end - 1})")
         if "pct" in lower_key or "percent" in lower_key:
             label = label.replace("Pct", "%").replace("Percent", "%")
             if "%" not in label:
