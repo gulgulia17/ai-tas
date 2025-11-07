@@ -126,7 +126,7 @@
                                     <table class="min-w-full divide-y divide-slate-200 text-xs">
                                         <thead class="bg-slate-50 text-slate-600">
                                             <tr>
-                                                <template x-for="column in normalizeColumns(msg.metadata?.columns)" :key="column.key">
+                                                <template x-for="column in normalizeColumns(msg.metadata?.columns, msg.metadata?.rows)" :key="column.key">
                                                     <th class="px-3 py-2 text-left font-medium" x-text="column.label"></th>
                                                 </template>
                                             </tr>
@@ -134,7 +134,7 @@
                                         <tbody class="divide-y divide-slate-100">
                                             <template x-for="(row, rowIndex) in msg.metadata.rows" :key="rowIndex">
                                                 <tr>
-                                                    <template x-for="column in normalizeColumns(msg.metadata?.columns)" :key="column.key">
+                                                    <template x-for="column in normalizeColumns(msg.metadata?.columns, msg.metadata?.rows)" :key="column.key">
                                                         <td class="px-3 py-2 text-slate-700" x-text="row[column.key] ?? '—'"></td>
                                                     </template>
                                                 </tr>
@@ -398,21 +398,54 @@
                 }
                 return label;
             },
-            normalizeColumns(columns) {
+            inferYearsFromRows(rows) {
+                const years = new Set();
+                (rows || []).forEach((row) => {
+                    Object.entries(row || {}).forEach(([k, v]) => {
+                        const kl = String(k).toLowerCase();
+                        if (kl.includes('date') || kl.includes('time')) {
+                            const s = typeof v === 'string' ? v : '';
+                            const y = s && /^20\d{2}/.test(s) ? parseInt(s.slice(0, 4), 10) : NaN;
+                            if (!Number.isNaN(y) && y >= 2000 && y <= 2100) years.add(y);
+                        }
+                    });
+                });
+                const ordered = Array.from(years).sort();
+                if (ordered.length === 0) return [null, null];
+                if (ordered.length === 1) return [null, ordered[0]];
+                return [ordered[0], ordered[ordered.length - 1]];
+            },
+            normalizeColumns(columns, rows) {
                 if (!Array.isArray(columns)) {
                     return [];
                 }
+                const [prevYear, currYear] = this.inferYearsFromRows(rows);
                 return columns
                     .map((column) => {
                         if (column && typeof column === 'object' && 'key' in column) {
                             const key = column.key;
                             if (!key) return null;
-                            const label = column.label || this.formatColumnLabel(key);
+                            let label = column.label || this.formatColumnLabel(key);
+                            const lower = String(key).toLowerCase();
+                            if (lower.endsWith('current_year') && currYear) {
+                                label = label.replace(' Current Year', ` (${currYear})`);
+                            }
+                            if (lower.endsWith('previous_year') && prevYear) {
+                                label = label.replace(' Previous Year', ` (${prevYear})`);
+                            }
                             return { key, label };
                         }
                         if (typeof column === 'string') {
                             const key = column;
-                            return { key, label: this.formatColumnLabel(key) };
+                            let label = this.formatColumnLabel(key);
+                            const lower = String(key).toLowerCase();
+                            if (lower.endsWith('current_year') && currYear) {
+                                label = label.replace(' Current Year', ` (${currYear})`);
+                            }
+                            if (lower.endsWith('previous_year') && prevYear) {
+                                label = label.replace(' Previous Year', ` (${prevYear})`);
+                            }
+                            return { key, label };
                         }
                         return null;
                     })
@@ -568,3 +601,4 @@
     });
 </script>
 {% endblock %}
+
