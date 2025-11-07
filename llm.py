@@ -570,6 +570,16 @@ def _build_column_definitions(
         words = [word.capitalize() for word in raw_label.split()]
         label = " ".join(words)
         lower_key = key.lower()
+        # Compact monthly columns like revenue_jan/traffic_jan -> "Jan" (currency tag handled below)
+        import re as _re
+        m = _re.match(r"^(revenue|traffic)_(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$", lower_key)
+        if m:
+            month_map = {
+                "jan": "Jan", "feb": "Feb", "mar": "Mar", "apr": "Apr",
+                "may": "May", "jun": "Jun", "jul": "Jul", "aug": "Aug",
+                "sep": "Sep", "oct": "Oct", "nov": "Nov", "dec": "Dec",
+            }
+            label = month_map.get(m.group(2), m.group(2).title())
         # Add year tags for YoY-style columns when present, prefer explicit years from the prompt
         if lower_key.endswith("current_year") and current_year:
             label = label.replace(" Current Year", f" ({current_year})")
