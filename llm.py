@@ -675,8 +675,25 @@ def chat_with_memory_by_session_id(
                                 pass
                         except Exception as exc:
                             return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?" + str(exc)}
-                        columns = _build_column_definitions(list(rows[0].keys()), previous_year=_extract_years_from_text(user_message)[0], current_year=_extract_years_from_text(user_message)[1]) if rows else []
+                        prev_txt, curr_txt = _extract_years_from_text(user_message)
+                        prev_row, curr_row = _infer_years_from_rows(rows)
+                        prev_year = prev_row or prev_txt
+                        curr_year = curr_row or curr_txt
+                        columns = _build_column_definitions(
+                            list(rows[0].keys()),
+                            previous_year=prev_year,
+                            current_year=curr_year,
+                        ) if rows else []
                         chart = _derive_chart_from_rows(rows)
+                        # Update chart dataset labels to include explicit years
+                        if isinstance(chart, dict) and chart.get("datasets"):
+                            for ds in chart.get("datasets", []):
+                                if isinstance(ds, dict) and isinstance(ds.get("label"), str):
+                                    lbl = ds.get("label")
+                                    if curr_year and " Current Year" in lbl:
+                                        ds["label"] = lbl.replace(" Current Year", f" ({curr_year})")
+                                    if prev_year and " Previous Year" in ds.get("label", ""):
+                                        ds["label"] = ds["label"].replace(" Previous Year", f" ({prev_year})")
                         # Try to produce a brief description highlighting that figures are in Cr
                         try:
                             summary_messages = [
@@ -710,8 +727,24 @@ def chat_with_memory_by_session_id(
                     return {"status": "error", "message": "Invalid tool invocation."}
 
                 #new code same code
-            columns = _build_column_definitions(list(rows[0].keys()), previous_year=_extract_years_from_text(user_message)[0], current_year=_extract_years_from_text(user_message)[1]) if rows else []
+            prev_txt, curr_txt = _extract_years_from_text(user_message)
+            prev_row, curr_row = _infer_years_from_rows(rows)
+            prev_year = prev_row or prev_txt
+            curr_year = curr_row or curr_txt
+            columns = _build_column_definitions(
+                list(rows[0].keys()),
+                previous_year=prev_year,
+                current_year=curr_year,
+            ) if rows else []
             chart = _derive_chart_from_rows(rows)
+            if isinstance(chart, dict) and chart.get("datasets"):
+                for ds in chart.get("datasets", []):
+                    if isinstance(ds, dict) and isinstance(ds.get("label"), str):
+                        lbl = ds.get("label")
+                        if curr_year and " Current Year" in lbl:
+                            ds["label"] = lbl.replace(" Current Year", f" ({curr_year})")
+                        if prev_year and " Previous Year" in ds.get("label", ""):
+                            ds["label"] = ds["label"].replace(" Previous Year", f" ({prev_year})")
             # Try to produce a brief description highlighting that figures are in Cr
             try:
                 summary_messages = [
