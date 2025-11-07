@@ -195,11 +195,35 @@ CASE C — No match:
       "planned v/s actual of revenue collection",
       "planned vs actual of revenue",
       "planned v/s actual of revenue",
-      "spv wise revenue",
-      "spvs wise revenue",
       "budget vs actual revenue",
-      "budget v/s actual revenue",
-      "spv wise revenue"
+      "budget v/s actual revenue"
+    ]
+  },
+  {
+    "id": "spv_wise_revenue",
+    "sql": "SELECT project, SUM( COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0) - COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) ) AS revenue FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY revenue DESC;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "spv wise revenue",
+      "revenue by spv",
+      "revenue spv wise",
+      "spv revenue",
+      "revenue collection by spv",
+      "revenue by project"
+    ]
+  },
+  {
+    "id": "spv_wise_traffic",
+    "sql": "SELECT project, SUM(COALESCE(traffic_count,0)) AS total_traffic FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY total_traffic DESC;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "spv wise traffic",
+      "traffic by spv",
+      "spv traffic",
+      "spv wise traffic count",
+      "traffic count by spv",
+      "traffic by project",
+      "spvs wise traffic"
     ]
   },
   {
