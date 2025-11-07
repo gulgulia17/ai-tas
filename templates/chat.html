@@ -336,11 +336,21 @@
                             return `rgba(${r}, ${g}, ${b}, ${alpha})`;
                         };
                         const defaultPalette = ['#2563eb', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6'];
+                        // Infer years from the data rows for labeling
+                        const [prevYear, currYear] = this.inferYearsFromRows(msg.metadata?.rows || []);
                         const datasets = Array.isArray(chartConfig.datasets) && chartConfig.datasets.length > 0
                           ? chartConfig.datasets.map((ds, i) => {
                                 const base = ds.color || defaultPalette[i % defaultPalette.length] || datasetColor;
+                                const rawLabel = ds.label || 'Value';
+                                let adjLabel = rawLabel;
+                                if (currYear && rawLabel.includes(' Current Year')) {
+                                    adjLabel = adjLabel.replace(' Current Year', ` (${currYear})`);
+                                }
+                                if (prevYear && adjLabel.includes(' Previous Year')) {
+                                    adjLabel = adjLabel.replace(' Previous Year', ` (${prevYear})`);
+                                }
                                 return {
-                                    label: ds.label || 'Value',
+                                    label: adjLabel,
                                     data: ds.data || [],
                                     backgroundColor: toRGBA(base, 0.8),
                                     borderColor: toRGBA(base, 1),
@@ -375,7 +385,14 @@
                                                 return String(items[0].label || '');
                                             },
                                             label(ctx) {
-                                                const dsLabel = (ctx.dataset && ctx.dataset.label) || 'Value';
+                                                // Replace generic current/previous with explicit years in tooltip
+                                                let dsLabel = (ctx.dataset && ctx.dataset.label) || 'Value';
+                                                if (currYear && dsLabel.includes(' Current Year')) {
+                                                    dsLabel = dsLabel.replace(' Current Year', ` (${currYear})`);
+                                                }
+                                                if (prevYear && dsLabel.includes(' Previous Year')) {
+                                                    dsLabel = dsLabel.replace(' Previous Year', ` (${prevYear})`);
+                                                }
                                                 const val = (ctx.parsed && (ctx.parsed.y ?? ctx.parsed)) ?? ctx.raw;
                                                 const num = typeof val === 'number' ? val : Number(val);
                                                 const valueText = Number.isFinite(num) ? num.toLocaleString() : String(val ?? '');
