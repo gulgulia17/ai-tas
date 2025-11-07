@@ -462,25 +462,40 @@ def append_query_log(question: str, sql: str, session_id: Optional[int] = None) 
 # ---- Helpers for columns/chart (for frontend auto-render) -----------------
 
 def _extract_years_from_text(text: Optional[str]) -> Tuple[Optional[int], Optional[int]]:
-    """Extract up to two 4-digit years from the user text. Returns (previous, current)."""
+    """Extract up to two years from free text. Supports 4-digit years (e.g., 2023, 2025),
+    FY ranges like FY 2023-24 or 2023-24 (treated as 2023 and 2024), and FY short like FY24.
+    Returns (previous, current) ordered ascending when both present.
+    """
     if not text:
         return (None, None)
     import re
-    years = []
-    for m in re.finditer(r"\b(20\d{2})\b", text):
-        try:
-            y = int(m.group(1))
-        except Exception:
-            continue
+    years: List[int] = []
+    s = text
+    # FY ranges e.g., FY 2023-24 or 2023-24
+    for m in re.finditer(r"\b(?:FY\s*)?(20\d{2})\s*[-/]\s*(\d{2})\b", s, flags=re.IGNORECASE):
+        start_full = int(m.group(1))
+        end_two = int(m.group(2))
+        end_full = (start_full // 100) * 100 + end_two
+        if end_full < start_full:
+            end_full = start_full + 1
+        years.extend([start_full, end_full])
+    # Full 4-digit years
+    for m in re.finditer(r"\b(20\d{2})\b", s):
+        y = int(m.group(1))
         if 2000 <= y <= 2100:
             years.append(y)
+    # FY short like FY24
+    for m in re.finditer(r"\bFY\s*(\d{2})\b", s, flags=re.IGNORECASE):
+        two = int(m.group(1))
+        years.append(2000 + two)
     if not years:
         return (None, None)
-    # pick two distinct years if present
-    uniq = sorted(set(years))
+    uniq = sorted(set(y for y in years if 2000 <= y <= 2100))
+    if not uniq:
+        return (None, None)
     if len(uniq) == 1:
         return (None, uniq[0])
-    return (min(uniq[-2:]), max(uniq[-2:]))
+    return (uniq[-2], uniq[-1])
 
 
 def _build_column_definitions(
