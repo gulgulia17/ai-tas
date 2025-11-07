@@ -555,7 +555,7 @@ def chat_with_memory_by_session_id(
         model=AI_MODEL,
         messages=messages,
         tools=tools,
-        temperature=0.0,
+        temperature=0.3,
     )
 
     choice = response.choices[0]
@@ -571,7 +571,6 @@ def chat_with_memory_by_session_id(
         if function_name == "execute_query" and "sql_query" in function_args:
             sql_query = function_args["sql_query"]
             try:
-                _validate_known_tables(sql_query)
                 rows = execute_query(sql_query)
                 rows = _convert_rows_currency_to_crore(rows)
                 try:
@@ -583,7 +582,7 @@ def chat_with_memory_by_session_id(
                     model=AI_MODEL,
                     messages=messages,
                     tools=tools,
-                    temperature=0.0,
+                    temperature=0.3,
                 )
 
                 choice = response.choices[0]
@@ -599,7 +598,6 @@ def chat_with_memory_by_session_id(
                     if function_name == "execute_query" and "sql_query" in function_args:
                         sql_query = function_args["sql_query"]
                         try:
-                            _validate_known_tables(sql_query)
                             rows = execute_query(sql_query)
                             rows = _convert_rows_currency_to_crore(rows)
                             try:
@@ -607,10 +605,7 @@ def chat_with_memory_by_session_id(
                             except Exception:
                                 pass
                         except Exception as exc:
-                            _err = str(exc)
-                            if len(_err) > 300:
-                                _err = _err[:300] + "..."
-                            return {"status": "error", "message": f"Query failed: {_err}. Please refine the request or specify metric/time window."}
+                            return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?" + str(exc)}
                         columns = _build_column_definitions(list(rows[0].keys())) if rows else []
                         chart = _derive_chart_from_rows(rows)
                         # Try to produce a brief description highlighting that figures are in Cr
@@ -692,55 +687,6 @@ def chat_with_memory_by_session_id(
         "sql": None,
     }
 
-# ---- SQL allowlist validation (prevent hallucinated table names) ---------
-
-_ALLOWED_TABLE_SUFFIXES = {
-    "dbo.daily_transaction_final",
-    "dbo.ods_tmsdata_revenue",
-    "sap_prod.dbo.COP_WSL_BUDGET_UNI",
-    "dbo.Budget_Traffic",
-    "dbo.Traffic Trend Summary",
-    "dbo.Fastag Collection",
-    "dbo.Exemption Data",
-    "dbo.Annual Pass Summary",
-    "dbo.Overload Summary",
-    "dbo.Accident Report",
-}
-
-def _normalize_identifier(token: str) -> str:
-    t = token.strip()
-    # split on whitespace to drop alias
-    t = t.split()[0]
-    # remove brackets
-    t = t.replace("[", "").replace("]", "")
-    # remove trailing commas
-    t = t.rstrip(",")
-    return t
-
-def _extract_table_refs(sql: str) -> List[str]:
-    import re as _re
-    refs: List[str] = []
-    pattern = _re.compile(r"\b(from|join)\s+([\[\]A-Za-z0-9_\. ]+)", _re.IGNORECASE)
-    for m in pattern.finditer(sql or ""):
-        raw = (m.group(2) or "").strip()
-        if not raw or raw.startswith("("):
-            continue
-        candidate = _normalize_identifier(raw)
-        if candidate:
-            refs.append(candidate)
-    return refs
-
-def _validate_known_tables(sql: str) -> None:
-    refs = _extract_table_refs(sql)
-    unknown: List[str] = []
-    for ref in refs:
-        parts = [p for p in ref.split(".") if p]
-        suffix = ".".join(parts[-2:]) if len(parts) >= 2 else parts[0]
-        if suffix not in _ALLOWED_TABLE_SUFFIXES:
-            unknown.append(ref)
-    if unknown:
-        raise ValueError(f"Unknown tables in SQL: {', '.join(sorted(set(unknown)))}")
-
 
 def get_or_create_session(session_name: str, *, db_path: Optional[str] = None) -> int:
     """Fetch the chat session id or create a new session row when absent."""
@@ -810,14 +756,14 @@ def build_chat_payload(
     payload: List[dict] = []
     if system_prompt:
         payload.append({"role": "system", "content": system_prompt})
-    knowledge = load_domain_knowledge()
-    if knowledge:
-        payload.append(
-            {
-                "role": "system",
-                "content": "Domain knowledge catalog for SQL templates:\n" + knowledge,
-            }
-        )
+    # knowledge = load_domain_knowledge()
+    # if knowledge:
+    #     payload.append(
+    #         {
+    #             "role": "system",
+    #             "content": "Domain knowledge catalog for SQL templates:\n" + knowledge,
+    #         }
+    #     )
     for sender, text in history:
         role = "user" if sender == "user" else "assistant"
         payload.append({"role": role, "content": text})
@@ -844,7 +790,7 @@ def chat_with_memory(
         messages=payload,
         tools=tools,
         # tool_choice="auto",
-        temperature=0.0,
+        temperature=0.3,
     )
     if response.choices[0].finish_reason == 'tool_calls':
       tool_call = response.choices[0].message.tool_calls[0]
@@ -853,19 +799,12 @@ def chat_with_memory(
       function_args = json.loads(function_args_json)
       if function_name == 'execute_query':
         sql_query = function_args.get('sql_query')
+        result = execute_query(sql_query)
+        result = _convert_rows_currency_to_crore(result)
         try:
-          _validate_known_tables(sql_query)
-          result = execute_query(sql_query)
-          result = _convert_rows_currency_to_crore(result)
-          try:
-            append_query_log(user_message, sql_query, None)
-          except Exception:
-            pass
-        except Exception as exc:
-          _err = str(exc)
-          if len(_err) > 300:
-            _err = _err[:300] + '...'
-          return {"status": "error", "message": f"Query failed: {_err}. Please refine the request or add a limit."}
+          append_query_log(user_message, sql_query, None)
+        except Exception:
+            return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?" + str(exc)}
 
         print(result)
       return "Query"
