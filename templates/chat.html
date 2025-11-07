@@ -366,7 +366,31 @@
                                 responsive: true,
                                 maintainAspectRatio: false,
                                 plugins: {
-                                    legend: { position: 'top', labels: { color: axisColor } }
+                                    legend: { position: 'top', labels: { color: axisColor } },
+                                    tooltip: {
+                                        callbacks: {
+                                            title(items) {
+                                                if (!items || !items.length) return '';
+                                                // Show the x-axis label (e.g., SPV/Plaza/Date)
+                                                return String(items[0].label || '');
+                                            },
+                                            label(ctx) {
+                                                const dsLabel = (ctx.dataset && ctx.dataset.label) || 'Value';
+                                                const val = (ctx.parsed && (ctx.parsed.y ?? ctx.parsed)) ?? ctx.raw;
+                                                const num = typeof val === 'number' ? val : Number(val);
+                                                const valueText = Number.isFinite(num) ? num.toLocaleString() : String(val ?? '');
+                                                return `${dsLabel}: ${valueText}`;
+                                            },
+                                            afterLabel(ctx) {
+                                                const dsLabel = (ctx.dataset && ctx.dataset.label) || '';
+                                                const m = dsLabel.match(/\((20\d{2})\)/);
+                                                if (m && m[1]) {
+                                                    return `Year: ${m[1]}`;
+                                                }
+                                                return '';
+                                            },
+                                        },
+                                    },
                                 },
                                 scales: {
                                     x: { ticks: { color: axisColor }, grid: { display: false }, stacked: false },
