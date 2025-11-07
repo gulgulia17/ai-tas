@@ -290,44 +290,79 @@ def derive_chart_from_rows(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any
         return None
 
     sample = rows[0]
-    string_keys = [
-        k
-        for k, v in sample.items()
-        if isinstance(v, (str, datetime))
-    ]
-    numeric_keys = [
-        k
-        for k, v in sample.items()
-        if isinstance(v, (int, float)) and not isinstance(v, bool)
-    ]
-
-    if not string_keys or not numeric_keys:
+    # Prefer common dimension keys for labels
+    preferred_label_keys = ["project_name", "project", "plaza", "revenue_date"]
+    string_keys = [k for k, v in sample.items() if isinstance(v, (str, datetime))]
+    label_key = next((k for k in preferred_label_keys if k in sample), None)
+    if not label_key:
+        label_key = string_keys[0] if string_keys else None
+    if not label_key:
         return None
 
-    label_key = string_keys[0]
-    value_key = numeric_keys[0]
+    # Detect comparison pairs for grouped bar charts
+    numeric_keys = [k for k, v in sample.items() if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    keyset = set(numeric_keys)
+    comparison_pairs = [
+        ("planned_revenue", "actual_revenue"),
+        ("planned_traffic", "actual_traffic"),
+        ("curr_total", "prev_total"),
+        ("total_traffic_current_year", "total_traffic_previous_year"),
+        ("budget", "revenue"),
+    ]
+    pair = next(((a, b) for (a, b) in comparison_pairs if a in keyset and b in keyset), None)
+    if pair:
+        a, b = pair
+        labels: List[str] = []
+        data_a: List[float] = []
+        data_b: List[float] = []
+        for row in rows:
+            label = row.get(label_key)
+            va = row.get(a)
+            vb = row.get(b)
+            if label is None or va is None or vb is None:
+                continue
+            try:
+                data_a.append(float(va))
+                data_b.append(float(vb))
+            except (TypeError, ValueError):
+                continue
+            labels.append(str(label))
+        if not labels or not data_a or not data_b:
+            return None
+        return {
+            "type": "bar",
+            "labels": labels,
+            "datasets": [
+                {"label": a.replace("_", " ").title(), "data": data_a, "color": "#2563eb"},
+                {"label": b.replace("_", " ").title(), "data": data_b, "color": "#f59e0b"},
+            ],
+        }
 
-    labels: List[str] = []
-    values: List[float] = []
+    # Single-series fallback
+    if not string_keys:
+        return None
+    if not numeric_keys:
+        return None
+    value_key = numeric_keys[0]
+    labels2: List[str] = []
+    values2: List[float] = []
     for row in rows:
         label = row.get(label_key)
         value = row.get(value_key)
         if label is None or value is None:
             continue
         try:
-            values.append(float(value))
+            values2.append(float(value))
         except (TypeError, ValueError):
             return None
-        labels.append(str(label))
-
-    if not labels or not values:
+        labels2.append(str(label))
+    if not labels2 or not values2:
         return None
-
     return {
         "type": "bar",
         "label": value_key.replace("_", " ").title(),
-        "labels": labels,
-        "data": values,
+        "labels": labels2,
+        "data": values2,
     }
 
 def run_sql_rag(question: str) -> Tuple[str, Optional[Dict[str, Any]]]:
