@@ -479,8 +479,8 @@ def _extract_years_from_text(text: Optional[str]) -> Tuple[Optional[int], Option
         if end_full < start_full:
             end_full = start_full + 1
         years.extend([start_full, end_full])
-    # Full 4-digit years
-    for m in re.finditer(r"\b(20\d{2})\b", s):
+    # Full 4-digit years (allow directly after letters, e.g., FY2024)
+    for m in re.finditer(r"(?<!\d)(20\d{2})(?!\d)", s):
         y = int(m.group(1))
         if 2000 <= y <= 2100:
             years.append(y)
