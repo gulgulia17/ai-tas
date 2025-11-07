@@ -461,23 +461,42 @@ def append_query_log(question: str, sql: str, session_id: Optional[int] = None) 
 
 # ---- Helpers for columns/chart (for frontend auto-render) -----------------
 
-def _build_column_definitions(keys: List[str]) -> List[Dict[str, str]]:
+def _extract_years_from_text(text: Optional[str]) -> Tuple[Optional[int], Optional[int]]:
+    """Extract up to two 4-digit years from the user text. Returns (previous, current)."""
+    if not text:
+        return (None, None)
+    import re
+    years = []
+    for m in re.finditer(r"\b(20\d{2})\b", text):
+        try:
+            y = int(m.group(1))
+        except Exception:
+            continue
+        if 2000 <= y <= 2100:
+            years.append(y)
+    if not years:
+        return (None, None)
+    # pick two distinct years if present
+    uniq = sorted(set(years))
+    if len(uniq) == 1:
+        return (None, uniq[0])
+    return (min(uniq[-2:]), max(uniq[-2:]))
+
+
+def _build_column_definitions(
+    keys: List[str], *, current_year: Optional[int] = None, previous_year: Optional[int] = None
+) -> List[Dict[str, str]]:
     columns: List[Dict[str, str]] = []
-    # Helper to compute fiscal year end given today (IST not required for label)
-    def _fy_end_year(d: Optional[datetime] = None, start_month: int = 4) -> int:
-        d = d or datetime.now()
-        return (d.year if d.month >= start_month else d.year - 1) + 1
-    fy_end = _fy_end_year()
     for key in keys:
         raw_label = key.replace("_", " ").strip() or key
         words = [word.capitalize() for word in raw_label.split()]
         label = " ".join(words)
         lower_key = key.lower()
-        # Add year tags for YoY-style columns when present
-        if lower_key.endswith("current_year"):
-            label = label.replace(" Current Year", f" (FY {fy_end})")
-        elif lower_key.endswith("previous_year"):
-            label = label.replace(" Previous Year", f" (FY {fy_end - 1})")
+        # Add year tags for YoY-style columns when present, prefer explicit years from the prompt
+        if lower_key.endswith("current_year") and current_year:
+            label = label.replace(" Current Year", f" ({current_year})")
+        elif lower_key.endswith("previous_year") and previous_year:
+            label = label.replace(" Previous Year", f" ({previous_year})")
         if "pct" in lower_key or "percent" in lower_key:
             label = label.replace("Pct", "%").replace("Percent", "%")
             if "%" not in label:
@@ -617,7 +636,7 @@ def chat_with_memory_by_session_id(
                                 pass
                         except Exception as exc:
                             return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?" + str(exc)}
-                        columns = _build_column_definitions(list(rows[0].keys())) if rows else []
+                        columns = _build_column_definitions(list(rows[0].keys()), previous_year=_extract_years_from_text(user_message)[0], current_year=_extract_years_from_text(user_message)[1]) if rows else []
                         chart = _derive_chart_from_rows(rows)
                         # Try to produce a brief description highlighting that figures are in Cr
                         try:
@@ -652,7 +671,7 @@ def chat_with_memory_by_session_id(
                     return {"status": "error", "message": "Invalid tool invocation."}
 
                 #new code same code
-            columns = _build_column_definitions(list(rows[0].keys())) if rows else []
+            columns = _build_column_definitions(list(rows[0].keys()), previous_year=_extract_years_from_text(user_message)[0], current_year=_extract_years_from_text(user_message)[1]) if rows else []
             chart = _derive_chart_from_rows(rows)
             # Try to produce a brief description highlighting that figures are in Cr
             try:
