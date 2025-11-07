@@ -329,18 +329,38 @@
                         const ctx = canvas.getContext('2d');
                         const axisColor = '#4b5563';
                         const datasetColor = chartConfig.color || '#2563eb';
+                        const toRGBA = (hex, alpha = 1) => {
+                            const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || '#2563eb');
+                            if (!m) return `rgba(37, 99, 235, ${alpha})`;
+                            const r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
+                            return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                        };
+                        const defaultPalette = ['#2563eb', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6'];
+                        const datasets = Array.isArray(chartConfig.datasets) && chartConfig.datasets.length > 0
+                          ? chartConfig.datasets.map((ds, i) => {
+                                const base = ds.color || defaultPalette[i % defaultPalette.length] || datasetColor;
+                                return {
+                                    label: ds.label || 'Value',
+                                    data: ds.data || [],
+                                    backgroundColor: toRGBA(base, 0.8),
+                                    borderColor: toRGBA(base, 1),
+                                    borderWidth: 1,
+                                    borderRadius: 6,
+                                };
+                              })
+                          : [{
+                                label: chartConfig.label || 'Value',
+                                data: chartConfig.data,
+                                backgroundColor: toRGBA(datasetColor, 0.8),
+                                borderColor: toRGBA(datasetColor, 1),
+                                borderWidth: 1,
+                                borderRadius: 6,
+                             }];
                         this.renderedCharts[canvasId] = new Chart(ctx, {
                             type: chartConfig.type || 'bar',
                             data: {
                                 labels: chartConfig.labels,
-                                datasets: [
-                                    {
-                                        label: chartConfig.label || 'Value',
-                                        data: chartConfig.data,
-                                        backgroundColor: datasetColor,
-                                        borderRadius: 6,
-                                    },
-                                ],
+                                datasets,
                             },
                             options: {
                                 responsive: true,
@@ -349,8 +369,8 @@
                                     legend: { position: 'top', labels: { color: axisColor } }
                                 },
                                 scales: {
-                                    x: { ticks: { color: axisColor }, grid: { display: false } },
-                                    y: { ticks: { color: axisColor }, beginAtZero: true }
+                                    x: { ticks: { color: axisColor }, grid: { display: false }, stacked: false },
+                                    y: { ticks: { color: axisColor }, beginAtZero: true, stacked: false }
                                 }
                             },
                         });
