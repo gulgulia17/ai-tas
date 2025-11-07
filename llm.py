@@ -200,6 +200,31 @@ CASE C — No match:
     ]
   },
   {
+    "id": "spv_wise_monthly_revenue",
+    "sql": "SELECT project,\n      SUM(CASE WHEN MONTH([date]) = 1  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_jan,\n      SUM(CASE WHEN MONTH([date]) = 2  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_feb,\n      SUM(CASE WHEN MONTH([date]) = 3  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_mar,\n      SUM(CASE WHEN MONTH([date]) = 4  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_apr,\n      SUM(CASE WHEN MONTH([date]) = 5  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_may,\n      SUM(CASE WHEN MONTH([date]) = 6  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_jun,\n      SUM(CASE WHEN MONTH([date]) = 7  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_jul,\n      SUM(CASE WHEN MONTH([date]) = 8  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_aug,\n      SUM(CASE WHEN MONTH([date]) = 9  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_sep,\n      SUM(CASE WHEN MONTH([date]) = 10 THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_oct,\n      SUM(CASE WHEN MONTH([date]) = 11 THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_nov,\n      SUM(CASE WHEN MONTH([date]) = 12 THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_dec\n    FROM proddb.dbo.ods_tmsdata_revenue\n    WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}'\n    GROUP BY project\n    ORDER BY project;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "spv wise monthly revenue",
+      "monthly revenue by spv",
+      "month wise revenue spv",
+      "spv monthly revenue",
+      "project wise monthly revenue"
+    ]
+  },
+  {
+    "id": "spv_wise_monthly_traffic",
+    "sql": "SELECT project,\n      SUM(CASE WHEN MONTH([date]) = 1  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_jan,\n      SUM(CASE WHEN MONTH([date]) = 2  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_feb,\n      SUM(CASE WHEN MONTH([date]) = 3  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_mar,\n      SUM(CASE WHEN MONTH([date]) = 4  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_apr,\n      SUM(CASE WHEN MONTH([date]) = 5  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_may,\n      SUM(CASE WHEN MONTH([date]) = 6  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_jun,\n      SUM(CASE WHEN MONTH([date]) = 7  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_jul,\n      SUM(CASE WHEN MONTH([date]) = 8  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_aug,\n      SUM(CASE WHEN MONTH([date]) = 9  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_sep,\n      SUM(CASE WHEN MONTH([date]) = 10 THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_oct,\n      SUM(CASE WHEN MONTH([date]) = 11 THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_nov,\n      SUM(CASE WHEN MONTH([date]) = 12 THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_dec\n    FROM proddb.dbo.ods_tmsdata_revenue\n    WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}'\n    GROUP BY project\n    ORDER BY project;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "spv wise monthly traffic",
+      "monthly traffic by spv",
+      "month wise traffic spv",
+      "spv monthly traffic",
+      "project wise monthly traffic",
+      "spv wise monthly traffic count"
+    ]
+  },
+  {
     "id": "spv_wise_revenue",
     "sql": "SELECT project, SUM( COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0) - COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) ) AS revenue FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY revenue DESC;",
     "params": ["start_datetime", "end_datetime"],
