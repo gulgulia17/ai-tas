@@ -544,6 +544,12 @@ def run_llm_bridge(question: str, session_id: int) -> Tuple[str, Optional[Dict[s
     chart = result.get("chart")
     if not chart:
         chart = derive_chart_from_rows(rows)
+    else:
+        # Upgrade single-series charts to comparison charts when data supports it
+        upgraded = derive_chart_from_rows(rows)
+        if isinstance(upgraded, dict) and isinstance(chart, dict):
+            if upgraded.get("datasets") and not chart.get("datasets"):
+                chart = upgraded
 
     metadata: Dict[str, Any] = {
         "rows": serializable_rows,
