@@ -239,13 +239,75 @@ def format_for_metadata(row: Dict[str, Any]) -> Dict[str, Any]:
     return formatted
 
 
-def build_column_definitions(keys: List[str]) -> List[Dict[str, str]]:
+def _extract_years_from_text(text: Optional[str]) -> Tuple[Optional[int], Optional[int]]:
+    """Extract up to two years from text: supports 4-digit (2023), FY ranges (2023-24), and FY short (FY24)."""
+    if not text:
+        return (None, None)
+    import re
+    years: List[int] = []
+    s = text
+    # FY ranges like 2023-24 or FY 2023-24
+    for m in re.finditer(r"\b(?:FY\s*)?(20\d{2})\s*[-/]\s*(\d{2})\b", s, flags=re.IGNORECASE):
+        start_full = int(m.group(1))
+        end_two = int(m.group(2))
+        end_full = (start_full // 100) * 100 + end_two
+        if end_full < start_full:
+            end_full = start_full + 1
+        years.extend([start_full, end_full])
+    # 4-digit years
+    for m in re.finditer(r"\b(20\d{2})\b", s):
+        y = int(m.group(1))
+        if 2000 <= y <= 2100:
+            years.append(y)
+    # FY short like FY24
+    for m in re.finditer(r"\bFY\s*(\d{2})\b", s, flags=re.IGNORECASE):
+        two = int(m.group(1))
+        years.append(2000 + two)
+    if not years:
+        return (None, None)
+    uniq = sorted(set(y for y in years if 2000 <= y <= 2100))
+    if len(uniq) == 1:
+        return (None, uniq[0])
+    if not uniq:
+        return (None, None)
+    return (uniq[-2], uniq[-1])
+
+
+def _infer_years_from_rows(rows: List[Dict[str, Any]]) -> Tuple[Optional[int], Optional[int]]:
+    years: set[int] = set()
+    for row in rows or []:
+        for k, v in row.items():
+            kl = str(k).lower()
+            if 'date' in kl or 'time' in kl:
+                if isinstance(v, str) and len(v) >= 4 and v[:4].isdigit():
+                    try:
+                        y = int(v[:4])
+                        if 2000 <= y <= 2100:
+                            years.add(y)
+                    except Exception:
+                        continue
+    if not years:
+        return (None, None)
+    ordered = sorted(years)
+    if len(ordered) == 1:
+        return (None, ordered[0])
+    return (ordered[0], ordered[-1])
+
+
+def build_column_definitions(
+    keys: List[str], *, current_year: Optional[int] = None, previous_year: Optional[int] = None
+) -> List[Dict[str, str]]:
     columns: List[Dict[str, str]] = []
     for key in keys:
         raw_label = key.replace("_", " ").strip() or key
         words = [word.capitalize() for word in raw_label.split()]
         label = " ".join(words)
         lower_key = key.lower()
+        # Replace generic current/previous year suffixes with explicit years when provided
+        if lower_key.endswith("current_year") and current_year:
+            label = label.replace(" Current Year", f" ({current_year})")
+        if lower_key.endswith("previous_year") and previous_year:
+            label = label.replace(" Previous Year", f" ({previous_year})")
         if "pct" in lower_key or "percent" in lower_key:
             label = label.replace("Pct", "%").replace("Percent", "%")
             if "%" not in label:
