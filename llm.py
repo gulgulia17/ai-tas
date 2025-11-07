@@ -303,6 +303,20 @@ CASE C — No match:
       "traffic last month",
       "last month's revenue and traffic"
     ]
+  },
+  {
+    "id": "yoy_revenue_variance",
+    "sql": "SELECT project, ROUND(curr_revenue,2) AS total_revenue_current_year, ROUND(prev_revenue,2) AS total_revenue_previous_year, COALESCE(ROUND(((curr_revenue - prev_revenue)/NULLIF(prev_revenue,0))*100,2),0) AS yoy_change_pct FROM (SELECT project, SUM(CASE WHEN [date]>='{start_datetime}' AND [date]<='{end_datetime}' THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2)) ELSE 0 END) AS curr_revenue, SUM(CASE WHEN [date]>='{previous_start_datetime}' AND [date]<='{previous_end_datetime}' THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2)) ELSE 0 END) AS prev_revenue FROM dbo.ods_tmsdata_revenue WHERE [date]>='{previous_start_datetime}' AND [date]<='{end_datetime}' GROUP BY project) r ORDER BY yoy_change_pct DESC;",
+    "params": ["start_datetime", "end_datetime", "previous_start_datetime", "previous_end_datetime"],
+    "keywords": [
+      "yoy revenue variance",
+      "revenue yoy variance",
+      "year over year revenue",
+      "revenue comparison year",
+      "revenue variance",
+      "revenue growth yoy",
+      "yoy revenue change"
+    ]
   }
 ]
 
