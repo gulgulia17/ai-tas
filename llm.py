@@ -98,7 +98,7 @@ CASE C — No match:
   },
   {
     "id": "cost_groupwise_plan_vs_actual",
-    "sql": "SELECT pm.[project code] AS spv, c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP compay codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' GROUP BY pm.[project code], c.[Main Group] ORDER BY spv, main_group;",
+    "sql": "SELECT pm.[project code] AS spv, c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' GROUP BY pm.[project code], c.[Main Group] ORDER BY spv, main_group;",
     "params": ["start_date", "end_date"],
     "keywords": [
       "groupwise cost",
@@ -120,7 +120,7 @@ CASE C — No match:
   },
   {
     "id": "cost_groupwise_plan_vs_actual_by_company",
-    "sql": "SELECT pm.[project code] AS spv, c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP compay codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' AND c.RBUKRS = '{rbukrs}' GROUP BY pm.[project code], c.[Main Group] ORDER BY spv, main_group;",
+    "sql": "SELECT pm.[project code] AS spv, c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' AND c.RBUKRS = '{rbukrs}' GROUP BY pm.[project code], c.[Main Group] ORDER BY spv, main_group;",
     "params": ["start_date", "end_date", "rbukrs"],
     "keywords": [
       "groupwise cost by company",
