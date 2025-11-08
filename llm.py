@@ -105,8 +105,13 @@ CASE C — No match:
       "cost of operations",
       "cop costs",
       "operations cost",
+      "o&m cost",
+      "o and m cost",
+      "operations and maintenance cost",
       "budget vs actual cost",
+      "budget v/s actual cost",
       "planned vs actual cost",
+      "planned v/s actual cost",
       "civil maintenance cost",
       "electrical maintenance cost",
       "mechanical maintenance cost",
@@ -122,7 +127,11 @@ CASE C — No match:
       "company code cost",
       "rbukrs cost",
       "budget vs actual cost for",
-      "planned vs actual cost for"
+      "budget v/s actual cost for",
+      "planned vs actual cost for",
+      "planned v/s actual cost for",
+      "o&m cost for",
+      "o and m cost for"
     ]
   },
   {
