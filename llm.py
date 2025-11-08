@@ -53,6 +53,7 @@ Extract important keywords from the user query and match them against the `keywo
 CASE A — Exactly 1 match:
   a) Convert the template ID to a human-friendly description and ask:
      "Are you asking about __ ? (Yes/No)"
+     - Human-friendly means: replace underscores with spaces and use title case; keep common acronyms upper case (e.g., YoY, SPV). Example: yoy_revenue_variance → YoY Revenue Variance. Never show raw IDs.
   b) If Yes:
        - Ask the user for required params in natural language (not raw param names).
          Example for start_datetime/end_datetime:
@@ -62,7 +63,7 @@ CASE A — Exactly 1 match:
      If No: ask the user to clarify again and repeat matching flow.
 
 CASE B — More than 1 match:
-  a) Present all matched template IDs in readable human form.
+  a) Present all matched template IDs in readable human form (apply the same human-friendly conversion: underscores → spaces, title case, acronyms preserved).
   b) Ask user which one they mean.
   c) After selection, continue same flow as CASE A.
 
