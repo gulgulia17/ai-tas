@@ -97,6 +97,35 @@ CASE C — No match:
     ]
   },
   {
+    "id": "cost_groupwise_plan_vs_actual",
+    "sql": "SELECT RBUKRS, [Main Group] AS main_group, SUM(COALESCE(Actual,0)) AS actual_cost, SUM(COALESCE(Budget,0)) AS planned_cost, SUM(COALESCE(Actual,0)) - SUM(COALESCE(Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(Actual,0)) - SUM(COALESCE(Budget,0)))*100.0/NULLIF(SUM(COALESCE(Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI WHERE [Date] >= '{start_date}' AND [Date] <= '{end_date}' GROUP BY RBUKRS, [Main Group] ORDER BY RBUKRS, main_group;",
+    "params": ["start_date", "end_date"],
+    "keywords": [
+      "groupwise cost",
+      "cost of operations",
+      "cop costs",
+      "operations cost",
+      "budget vs actual cost",
+      "planned vs actual cost",
+      "civil maintenance cost",
+      "electrical maintenance cost",
+      "mechanical maintenance cost",
+      "cost comparison"
+    ]
+  },
+  {
+    "id": "cost_groupwise_plan_vs_actual_by_company",
+    "sql": "SELECT RBUKRS, [Main Group] AS main_group, SUM(COALESCE(Actual,0)) AS actual_cost, SUM(COALESCE(Budget,0)) AS planned_cost, SUM(COALESCE(Actual,0)) - SUM(COALESCE(Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(Actual,0)) - SUM(COALESCE(Budget,0)))*100.0/NULLIF(SUM(COALESCE(Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI WHERE [Date] >= '{start_date}' AND [Date] <= '{end_date}' AND RBUKRS = '{rbukrs}' GROUP BY RBUKRS, [Main Group] ORDER BY RBUKRS, main_group;",
+    "params": ["start_date", "end_date", "rbukrs"],
+    "keywords": [
+      "groupwise cost by company",
+      "company code cost",
+      "rbukrs cost",
+      "budget vs actual cost for",
+      "planned vs actual cost for"
+    ]
+  },
+  {
     "id": "top_non_performing_spvs",
     "sql": "SELECT TOP ({limit}) project, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2))) AS revenue, SUM(CAST(budget AS DECIMAL(18,2))) AS budget, ROUND(((SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2)))-SUM(CAST(budget AS DECIMAL(18,2))))/NULLIF(SUM(CAST(budget AS DECIMAL(18,2))),0.0))*100.0,2) AS performance_pct FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY performance_pct ASC;",
     "params": ["limit", "start_datetime", "end_datetime"],
@@ -715,6 +744,7 @@ def _derive_chart_from_rows(rows: List[Dict[str, Any]]) -> Optional[Dict[str, An
     comparison_pairs: List[Tuple[str, str]] = [
         ("planned_revenue", "actual_revenue"),
         ("planned_traffic", "actual_traffic"),
+        ("planned_cost", "actual_cost"),
         ("curr_total", "prev_total"),
         ("total_traffic_current_year", "total_traffic_previous_year"),
         ("total_revenue_current_year", "total_revenue_previous_year"),

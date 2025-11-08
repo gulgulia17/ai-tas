@@ -377,6 +377,7 @@ def derive_chart_from_rows(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any
     comparison_pairs = [
         ("planned_revenue", "actual_revenue"),
         ("planned_traffic", "actual_traffic"),
+        ("planned_cost", "actual_cost"),
         ("curr_total", "prev_total"),
         ("total_traffic_current_year", "total_traffic_previous_year"),
         ("budget", "revenue"),
