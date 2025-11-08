@@ -305,7 +305,7 @@ def build_column_definitions(
         lower_key = key.lower()
         # Compact monthly columns like revenue_jan/traffic_jan -> "Jan"
         import re as _re
-        m = _re.match(r"^(revenue|traffic)_(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$", lower_key)
+        m = _re.match(r"^(revenue|traffic|exempt|exemption|exempt_traffic|exemption_pct)_(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$", lower_key)
         if m:
             month_map = {
                 "jan": "Jan", "feb": "Feb", "mar": "Mar", "apr": "Apr",
@@ -363,7 +363,7 @@ def derive_chart_from_rows(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any
 
     sample = rows[0]
     # Prefer common dimension keys for labels
-    preferred_label_keys = ["project_name", "project", "plaza", "revenue_date"]
+    preferred_label_keys = ["sbu", "project_name", "project", "plaza", "revenue_date"]
     string_keys = [k for k, v in sample.items() if isinstance(v, (str, datetime))]
     label_key = next((k for k in preferred_label_keys if k in sample), None)
     if not label_key:

@@ -226,6 +226,81 @@ CASE C — No match:
     ]
   },
   {
+    "id": "sbu_wise_traffic",
+    "sql": "SELECT CASE\n        WHEN project IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN project IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END AS sbu,\n      SUM(COALESCE(traffic_count,0)) AS total_traffic\n    FROM proddb.dbo.ods_tmsdata_revenue\n    WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}'\n    GROUP BY CASE\n        WHEN project IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN project IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END\n    ORDER BY sbu;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "sbu wise traffic",
+      "sbu-wise traffic",
+      "traffic by sbu",
+      "business unit wise traffic",
+      "sbu traffic",
+      "sbu wise traffic count",
+      "traffic per sbu"
+    ]
+  },
+  {
+    "id": "sbu_wise_revenue",
+    "sql": "SELECT CASE\n        WHEN project IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN project IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END AS sbu,\n      SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2))) AS revenue\n    FROM proddb.dbo.ods_tmsdata_revenue\n    WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}'\n    GROUP BY CASE\n        WHEN project IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN project IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END\n    ORDER BY sbu;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "sbu wise revenue",
+      "sbu-wise revenue",
+      "revenue by sbu",
+      "business unit wise revenue",
+      "sbu revenue",
+      "revenue per sbu"
+    ]
+  },
+  {
+    "id": "sbu_wise_monthly_revenue",
+    "sql": "SELECT CASE\n        WHEN project IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN project IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END AS sbu,\n      SUM(CASE WHEN MONTH([date]) = 1  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_jan,\n      SUM(CASE WHEN MONTH([date]) = 2  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_feb,\n      SUM(CASE WHEN MONTH([date]) = 3  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_mar,\n      SUM(CASE WHEN MONTH([date]) = 4  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_apr,\n      SUM(CASE WHEN MONTH([date]) = 5  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_may,\n      SUM(CASE WHEN MONTH([date]) = 6  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_jun,\n      SUM(CASE WHEN MONTH([date]) = 7  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_jul,\n      SUM(CASE WHEN MONTH([date]) = 8  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_aug,\n      SUM(CASE WHEN MONTH([date]) = 9  THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_sep,\n      SUM(CASE WHEN MONTH([date]) = 10 THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_oct,\n      SUM(CASE WHEN MONTH([date]) = 11 THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_nov,\n      SUM(CASE WHEN MONTH([date]) = 12 THEN CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0)-COALESCE(double_penalty,0)) AS DECIMAL(18,2)) ELSE 0 END) AS revenue_dec\n    FROM proddb.dbo.ods_tmsdata_revenue\n    WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}'\n    GROUP BY CASE\n        WHEN project IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN project IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END\n    ORDER BY sbu;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "sbu wise monthly revenue",
+      "monthly revenue by sbu",
+      "month wise revenue sbu",
+      "sbu monthly revenue",
+      "business unit monthly revenue"
+    ]
+  },
+  {
+    "id": "sbu_wise_monthly_traffic",
+    "sql": "SELECT CASE\n        WHEN project IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN project IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END AS sbu,\n      SUM(CASE WHEN MONTH([date]) = 1  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_jan,\n      SUM(CASE WHEN MONTH([date]) = 2  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_feb,\n      SUM(CASE WHEN MONTH([date]) = 3  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_mar,\n      SUM(CASE WHEN MONTH([date]) = 4  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_apr,\n      SUM(CASE WHEN MONTH([date]) = 5  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_may,\n      SUM(CASE WHEN MONTH([date]) = 6  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_jun,\n      SUM(CASE WHEN MONTH([date]) = 7  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_jul,\n      SUM(CASE WHEN MONTH([date]) = 8  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_aug,\n      SUM(CASE WHEN MONTH([date]) = 9  THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_sep,\n      SUM(CASE WHEN MONTH([date]) = 10 THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_oct,\n      SUM(CASE WHEN MONTH([date]) = 11 THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_nov,\n      SUM(CASE WHEN MONTH([date]) = 12 THEN COALESCE(traffic_count,0) ELSE 0 END) AS traffic_dec\n    FROM proddb.dbo.ods_tmsdata_revenue\n    WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}'\n    GROUP BY CASE\n        WHEN project IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN project IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END\n    ORDER BY sbu;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "sbu wise monthly traffic",
+      "monthly traffic by sbu",
+      "month wise traffic sbu",
+      "sbu monthly traffic",
+      "business unit monthly traffic",
+      "sbu wise monthly traffic count"
+    ]
+  },
+  {
+    "id": "sbu_wise_monthly_exempt_traffic",
+    "sql": "SELECT CASE\n        WHEN proj IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN proj IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END AS sbu,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 1  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_jan,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 2  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_feb,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 3  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_mar,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 4  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_apr,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 5  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_may,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 6  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_jun,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 7  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_jul,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 8  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_aug,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 9  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_sep,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 10 THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_oct,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 11 THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_nov,\n      SUM(CASE WHEN MONTH(transaction_date_time) = 12 THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END) AS exempt_dec\n    FROM (SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS proj, final_journey_type, traffic_count, transaction_date_time FROM proddb.dbo.daily_transaction_final) AS dt\n    WHERE dt.transaction_date_time>='{start_datetime}' AND dt.transaction_date_time<='{end_datetime}'\n    GROUP BY CASE\n        WHEN proj IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN proj IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END\n    ORDER BY sbu;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "sbu wise monthly exemption",
+      "monthly exemption by sbu",
+      "sbu monthly exempt traffic",
+      "business unit monthly exemption",
+      "sbu wise exempt traffic"
+    ]
+  },
+  {
+    "id": "sbu_wise_monthly_exemption_pct",
+    "sql": "SELECT CASE\n        WHEN proj IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN proj IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END AS sbu,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=1  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=1  THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_jan,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=2  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=2  THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_feb,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=3  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=3  THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_mar,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=4  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=4  THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_apr,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=5  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=5  THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_may,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=6  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=6  THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_jun,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=7  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=7  THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_jul,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=8  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=8  THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_aug,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=9  THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=9  THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_sep,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=10 THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=10 THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_oct,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=11 THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=11 THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_nov,\n      ROUND((SUM(CASE WHEN MONTH(transaction_date_time)=12 THEN CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END ELSE 0 END)*100.0)/NULLIF(SUM(CASE WHEN MONTH(transaction_date_time)=12 THEN COALESCE(traffic_count,0) ELSE 0 END),0),2) AS exemption_pct_dec\n    FROM (SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS proj, final_journey_type, traffic_count, transaction_date_time FROM proddb.dbo.daily_transaction_final) AS dt\n    WHERE dt.transaction_date_time>='{start_datetime}' AND dt.transaction_date_time<='{end_datetime}'\n    GROUP BY CASE\n        WHEN proj IN ('BPPTL','CSNJT','BRTPL','DPTL','NSEL','SUTPL','KBICL','IHPL') THEN 'SBU 1'\n        WHEN proj IN ('DHTL','KTTL','KWTL','WATL','BHTPL','HYTPL','MBHPL') THEN 'SBU 2'\n        ELSE 'Other' END\n    ORDER BY sbu;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "sbu wise monthly exemption percentage",
+      "sbu monthly exemption %",
+      "monthly exemption percent by sbu",
+      "exemption percentage per sbu"
+    ]
+  },
+  {
     "id": "spv_wise_revenue",
     "sql": "SELECT project, SUM( COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0) - COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) ) AS revenue FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY revenue DESC;",
     "params": ["start_datetime", "end_datetime"],
@@ -573,7 +648,7 @@ def _build_column_definitions(
         lower_key = key.lower()
         # Compact monthly columns like revenue_jan/traffic_jan -> "Jan" (currency tag handled below)
         import re as _re
-        m = _re.match(r"^(revenue|traffic)_(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$", lower_key)
+        m = _re.match(r"^(revenue|traffic|exempt|exemption|exempt_traffic|exemption_pct)_(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$", lower_key)
         if m:
             month_map = {
                 "jan": "Jan", "feb": "Feb", "mar": "Mar", "apr": "Apr",
@@ -626,7 +701,7 @@ def _derive_chart_from_rows(rows: List[Dict[str, Any]]) -> Optional[Dict[str, An
         return None
     sample = rows[0]
     # Prefer common dimension keys
-    preferred_label_keys = ["project_name", "project", "plaza", "revenue_date"]
+    preferred_label_keys = ["sbu", "project_name", "project", "plaza", "revenue_date"]
     string_keys = [k for k, v in sample.items() if isinstance(v, (str, datetime))]
     label_key = next((k for k in preferred_label_keys if k in sample), None)
     if not label_key:
