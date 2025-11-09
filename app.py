@@ -371,9 +371,38 @@ def derive_chart_from_rows(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any
     if not label_key:
         return None
 
-    # Detect comparison pairs for grouped bar charts
+    # Detect monthly series (e.g., revenue_jan..dec, traffic_jan..dec)
     numeric_keys = [k for k, v in sample.items() if isinstance(v, (int, float)) and not isinstance(v, bool)]
     keyset = set(numeric_keys)
+    import re as _re
+    month_order = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"]
+    monthly_cols = [k for k in keyset if _re.match(r"^(revenue|traffic|exempt|exemption|exempt_traffic|exemption_pct)_(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$", str(k).lower())]
+    if monthly_cols:
+        prefix_counts: Dict[str, int] = {}
+        for k in monthly_cols:
+            m = _re.match(r"^([a-z_]+)_([a-z]{3})$", str(k).lower())
+            if m:
+                prefix = m.group(1)
+                prefix_counts[prefix] = prefix_counts.get(prefix, 0) + 1
+        if prefix_counts:
+            chosen_prefix = sorted(prefix_counts.items(), key=lambda kv: kv[1], reverse=True)[0][0]
+            labels = [mon.capitalize() for mon in month_order]
+            palette = ['#2563eb', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#14b8a6', '#eab308', '#ec4899', '#22c55e', '#6b7280', '#d946ef', '#0284c7', '#16a34a', '#b45309']
+            datasets = []
+            for idx, row in enumerate(rows):
+                series_label = str(row.get(label_key, f"Series {idx+1}"))
+                data_vals: List[float] = []
+                for mon in month_order:
+                    key = f"{chosen_prefix}_{mon}"
+                    val = row.get(key)
+                    try:
+                        data_vals.append(float(val) if val is not None else 0.0)
+                    except (TypeError, ValueError):
+                        data_vals.append(0.0)
+                color = palette[idx % len(palette)]
+                datasets.append({"label": series_label, "data": data_vals, "color": color})
+            if datasets:
+                return {"type": "bar", "labels": labels, "datasets": datasets}
     comparison_pairs = [
         ("planned_revenue", "actual_revenue"),
         ("planned_traffic", "actual_traffic"),

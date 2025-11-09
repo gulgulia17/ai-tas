@@ -339,6 +339,34 @@ CASE C — No match:
     ]
   },
   {
+    "id": "sbu_revenue_plan_vs_actual",
+    "sql": "SELECT sbu,\n      SUM(COALESCE(planned_revenue,0)) AS planned_revenue,\n      SUM(actual_revenue) AS actual_revenue,\n      SUM(actual_revenue) - SUM(COALESCE(planned_revenue,0)) AS variance_amount,\n      CASE WHEN SUM(COALESCE(planned_revenue,0))=0 THEN NULL ELSE ROUND((SUM(actual_revenue)-SUM(COALESCE(planned_revenue,0)))*100.0/NULLIF(SUM(COALESCE(planned_revenue,0)),0),2) END AS variance_pct\n    FROM (\n      SELECT CASE\n               WHEN project IN ('BPPTL','CSJTPL','BRTPL','DPTL','SUTPL','IHPL') THEN 'SBU 1'\n               WHEN project IN ('DHTPL','KTTRL','KWTPL','WATL','BHTPL','HYTPL','SEL') THEN 'SBU 2'\n               ELSE 'Other' END AS sbu,\n             TRY_CONVERT(DECIMAL(18,2),budget) AS planned_revenue,\n             COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) AS actual_revenue\n      FROM proddb.dbo.ods_tmsdata_revenue\n      WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}'\n        AND project IN ('BPPTL','CSJTPL','BRTPL','DPTL','SUTPL','IHPL','DHTPL','KTTRL','KWTPL','WATL','BHTPL','HYTPL','SEL')\n    ) AS per_project\n    WHERE sbu IN ('SBU 1','SBU 2')\n    GROUP BY sbu\n    ORDER BY sbu;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "sbu wise planned vs actual revenue",
+      "sbu planned vs actual revenue",
+      "sbu planned v/s actual revenue",
+      "sbu revenue plan vs actual",
+      "sbu revenue plan v/s actual",
+      "business unit revenue planned vs actual",
+      "business unit revenue variance"
+    ]
+  },
+  {
+    "id": "sbu_traffic_plan_vs_actual",
+    "sql": "SELECT sbu,\n      ROUND(COALESCE(SUM(planned_traffic),0),2) AS planned_traffic,\n      COALESCE(SUM(actual_traffic),0) AS actual_traffic,\n      COALESCE(SUM(actual_traffic),0)-COALESCE(SUM(planned_traffic),0) AS variance_traffic,\n      CASE WHEN COALESCE(SUM(planned_traffic),0)=0 THEN NULL ELSE ROUND((COALESCE(SUM(actual_traffic),0)-COALESCE(SUM(planned_traffic),0))*100.0/NULLIF(COALESCE(SUM(planned_traffic),0),0),2) END AS variance_pct,\n      CASE WHEN COALESCE(SUM(planned_traffic),0)=0 THEN NULL ELSE ROUND(COALESCE(SUM(actual_traffic),0)*100.0/NULLIF(COALESCE(SUM(planned_traffic),0),0),2) END AS achievement_pct\n    FROM (\n      SELECT CASE\n               WHEN project_name IN ('BPPTL','CSJTPL','BRTPL','DPTL','SUTPL','IHPL') THEN 'SBU 1'\n               WHEN project_name IN ('DHTPL','KTTRL','KWTPL','WATL','BHTPL','HYTPL','SEL') THEN 'SBU 2'\n               ELSE 'Other' END AS sbu,\n             COALESCE(a.actual_traffic,0) AS actual_traffic,\n             COALESCE(b.planned_traffic,0) AS planned_traffic\n      FROM (\n        SELECT CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END AS project_name,\n               SUM(COALESCE(dt.traffic_count,0)) AS actual_traffic\n        FROM proddb.dbo.daily_transaction_final AS dt\n        WHERE dt.transaction_date_time>=CAST('{start_datetime}' AS datetime)\n          AND dt.transaction_date_time<=CAST('{end_datetime}' AS datetime)\n        GROUP BY CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END\n      ) AS a\n      FULL OUTER JOIN (\n        SELECT CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END AS project_name,\n               SUM(CAST([Traffic Budgets] AS DECIMAL(18,2))) AS planned_traffic\n        FROM proddb.dbo.Budget_Traffic AS bt\n        WHERE bt.[Year]=CONCAT('FY',RIGHT(CAST(CASE WHEN MONTH(CAST('{start_datetime}' AS date))<4 THEN YEAR(CAST('{start_datetime}' AS date))-1 ELSE YEAR(CAST('{start_datetime}' AS date)) END AS char(4)),2),'-',RIGHT(CAST(CASE WHEN MONTH(CAST('{start_datetime}' AS date))<4 THEN YEAR(CAST('{start_datetime}' AS date)) ELSE YEAR(CAST('{start_datetime}' AS date))+1 END AS char(4)),2))\n        GROUP BY CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END\n      ) AS b ON b.project_name=a.project_name\n      WHERE COALESCE(a.project_name,b.project_name) IN ('BPPTL','CSJTPL','BRTPL','DPTL','SUTPL','IHPL','DHTPL','KTTRL','KWTPL','WATL','BHTPL','HYTPL','SEL')\n    ) AS per_project\n    WHERE sbu IN ('SBU 1','SBU 2')\n    GROUP BY sbu\n    ORDER BY sbu;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "sbu wise planned vs actual traffic",
+      "sbu planned vs actual traffic",
+      "sbu planned v/s actual traffic",
+      "sbu traffic plan vs actual",
+      "sbu traffic plan v/s actual",
+      "business unit traffic planned vs actual",
+      "sbu traffic variance"
+    ]
+  },
+  {
     "id": "spv_wise_revenue",
     "sql": "SELECT project, SUM( COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0) + COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0) - COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) ) AS revenue FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY revenue DESC;",
     "params": ["start_datetime", "end_datetime"],
@@ -749,6 +777,38 @@ def _derive_chart_from_rows(rows: List[Dict[str, Any]]) -> Optional[Dict[str, An
 
     numeric_keys = [k for k, v in sample.items() if isinstance(v, (int, float)) and not isinstance(v, bool)]
     keyset = set(numeric_keys)
+    # Monthly series detection (e.g., revenue_jan..dec, traffic_jan..dec, exemption_pct_jan..dec)
+    import re as _re
+    month_order = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"]
+    monthly_cols = [k for k in keyset if _re.match(r"^(revenue|traffic|exempt|exemption|exempt_traffic|exemption_pct)_(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$", str(k).lower())]
+    if monthly_cols:
+        # Choose dominant prefix present in columns
+        prefix_counts: Dict[str, int] = {}
+        for k in monthly_cols:
+            m = _re.match(r"^([a-z_]+)_([a-z]{3})$", str(k).lower())
+            if m:
+                prefix = m.group(1)
+                prefix_counts[prefix] = prefix_counts.get(prefix, 0) + 1
+        if prefix_counts:
+            chosen_prefix = sorted(prefix_counts.items(), key=lambda kv: kv[1], reverse=True)[0][0]
+            labels = [mon.capitalize() for mon in month_order]
+            # Build dataset per entity row (SPV/SBU)
+            palette = ['#2563eb', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#14b8a6', '#eab308', '#ec4899', '#22c55e', '#6b7280', '#d946ef', '#0284c7', '#16a34a', '#b45309']
+            datasets = []
+            for idx, row in enumerate(rows):
+                series_label = str(row.get(label_key, f"Series {idx+1}"))
+                data_vals: List[float] = []
+                for mon in month_order:
+                    key = f"{chosen_prefix}_{mon}"
+                    val = row.get(key)
+                    try:
+                        data_vals.append(float(val) if val is not None else 0.0)
+                    except (TypeError, ValueError):
+                        data_vals.append(0.0)
+                color = palette[idx % len(palette)]
+                datasets.append({"label": series_label, "data": data_vals, "color": color})
+            if datasets:
+                return {"type": "bar", "labels": labels, "datasets": datasets}
     # Detect common comparison pairs for grouped bars
     comparison_pairs: List[Tuple[str, str]] = [
         ("planned_revenue", "actual_revenue"),
