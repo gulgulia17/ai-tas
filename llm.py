@@ -97,6 +97,132 @@ CASE C — No match:
     ]
   },
   {
+    "id": "cost_total_for_period",
+    "sql": "SELECT SUM(COALESCE(c.Actual,0)) AS total_actual_cost, SUM(COALESCE(c.Budget,0)) AS total_planned_cost FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}';",
+    "params": ["start_date", "end_date"],
+    "keywords": [
+      "total operational cost",
+      "total cost of operations",
+      "total operations cost",
+      "overall cop cost",
+      "overall operations cost"
+    ]
+  },
+  {
+    "id": "cost_by_main_group_for_period",
+    "sql": "SELECT c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0))-SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' GROUP BY c.[Main Group] ORDER BY main_group;",
+    "params": ["start_date", "end_date"],
+    "keywords": [
+      "total actual vs budget for each main group",
+      "main group budget vs actual",
+      "groupwise budget vs actual in",
+      "operations cost by main group"
+    ]
+  },
+  {
+    "id": "cost_for_group_in_month",
+    "sql": "SELECT c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' AND c.[Main Group] = '{main_group}' GROUP BY c.[Main Group] ORDER BY main_group;",
+    "params": ["start_date", "end_date", "main_group"],
+    "keywords": [
+      "spent under",
+      "how much was spent under",
+      "cost under",
+      "expense under",
+      "admin expenses in",
+      "travel expense in"
+    ]
+  },
+  {
+    "id": "cost_month_with_highest_group",
+    "sql": "SELECT TOP (1) FORMAT(c.[Date], 'yyyy-MM') AS year_month, DATENAME(MONTH, c.[Date]) AS month_name, YEAR(c.[Date]) AS year, SUM(COALESCE(c.Actual,0)) AS actual_cost FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' AND c.[Main Group] = '{main_group}' GROUP BY YEAR(c.[Date]), MONTH(c.[Date]), DATENAME(MONTH, c.[Date]), FORMAT(c.[Date], 'yyyy-MM') ORDER BY actual_cost DESC;",
+    "params": ["start_date", "end_date", "main_group"],
+    "keywords": [
+      "which month had the highest",
+      "highest expense month",
+      "max expense month",
+      "highest travel expense",
+      "highest admin expense"
+    ]
+  },
+  {
+    "id": "cost_yoy_total_comparison",
+    "sql": "SELECT ROUND(COALESCE(CAST(curr_total AS DECIMAL(18,2)),0),2) AS total_cost_current_year, ROUND(COALESCE(CAST(prev_total AS DECIMAL(18,2)),0),2) AS total_cost_previous_year, CASE WHEN prev_total=0 THEN NULL ELSE ROUND(((curr_total-prev_total)*100.0)/NULLIF(prev_total,0),2) END AS yoy_change_pct FROM ( SELECT SUM(CASE WHEN c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END) AS curr_total, SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Budget,0) + 0*COALESCE(c.Actual,0) END) AS prev_budget_dummy, SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END) AS prev_total FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c WHERE c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{end_date}' ) AS t;",
+    "params": ["start_date", "end_date", "previous_start_date", "previous_end_date"],
+    "keywords": [
+      "compare total cost of operations",
+      "cost comparison between",
+      "cost yoy comparison",
+      "operations cost yoy"
+    ]
+  },
+  {
+    "id": "cost_subgroup_plan_vs_actual",
+    "sql": "SELECT c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0))-SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' AND c.[Main Group] = '{main_group}' GROUP BY c.[Main Group] ORDER BY main_group;",
+    "params": ["start_date", "end_date", "main_group"],
+    "keywords": [
+      "sub group cost",
+      "civil maintenance",
+      "electrical maintenance",
+      "mechanical maintenance",
+      "particular sub group cost",
+      "budget vs actual for sub group"
+    ]
+  },
+  {
+    "id": "cost_spv_groupwise_plan_vs_actual",
+    "sql": "SELECT pm.[Project - Code] AS spv, c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0))-SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' AND c.RBUKRS = '{rbukrs}' GROUP BY pm.[Project - Code], c.[Main Group] ORDER BY spv, main_group;",
+    "params": ["start_date", "end_date", "rbukrs"],
+    "keywords": [
+      "particular spv nature wise budget vs actual",
+      "spv nature wise budget vs actual",
+      "spv main group budget vs actual",
+      "spv cost by group"
+    ]
+  },
+  {
+    "id": "cost_spv_total_vs_budget_for_period",
+    "sql": "SELECT pm.[Project - Code] AS spv, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0))-SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0))-SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' GROUP BY pm.[Project - Code] ORDER BY spv;",
+    "params": ["start_date", "end_date"],
+    "keywords": [
+      "spv total budget vs actual",
+      "spv wise total cost budget vs actual",
+      "spv total cost for period",
+      "spv wise cost for period"
+    ]
+  },
+  {
+    "id": "cost_spv_total_vs_budget_ytd",
+    "sql": "WITH fy AS ( SELECT CASE WHEN MONTH(CAST('{end_date}' AS date)) < 4 THEN DATEFROMPARTS(YEAR(CAST('{end_date}' AS date)) - 1, 4, 1) ELSE DATEFROMPARTS(YEAR(CAST('{end_date}' AS date)), 4, 1) END AS fy_start ) SELECT pm.[Project - Code] AS spv, SUM(COALESCE(c.Actual,0)) AS actual_cost_ytd, SUM(COALESCE(c.Budget,0)) AS planned_cost_ytd, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount_ytd, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct_ytd FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c CROSS APPLY fy WHERE c.[Date] >= fy.fy_start AND c.[Date] <= '{end_date}' GROUP BY pm.[Project - Code] ORDER BY spv;",
+    "params": ["end_date"],
+    "keywords": [
+      "spv ytd budget vs actual",
+      "spv year to date budget vs actual",
+      "spv ytd cost",
+      "spv wise ytd cost"
+    ]
+  },
+  {
+    "id": "top_5_spv_budget_utilization",
+    "sql": "SELECT TOP (5) pm.[Project - Code] AS spv, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) AS actual_cost, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0))*100.0)/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS utilization_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' GROUP BY pm.[Project - Code] ORDER BY utilization_pct DESC;",
+    "params": ["start_date", "end_date"],
+    "keywords": [
+      "top 5 spv budget utilization",
+      "highest budget utilization spv",
+      "top budget utilization spv"
+    ]
+  },
+  {
+    "id": "top_5_spv_least_budget_utilization",
+    "sql": "SELECT TOP (5) pm.[Project - Code] AS spv, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) AS actual_cost, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0))*100.0)/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS utilization_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' GROUP BY pm.[Project - Code] ORDER BY utilization_pct ASC;",
+    "params": ["start_date", "end_date"],
+    "keywords": [
+      "top least 5 spv budget utilization",
+      "lowest budget utilization spv",
+      "least budget utilization spv",
+      "bottom 5 spv budget utilization"
+    ]
+  },
+  {
     "id": "cost_groupwise_plan_vs_actual",
     "sql": "SELECT pm.[Project - Code] AS spv, c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' GROUP BY pm.[Project - Code], c.[Main Group] ORDER BY spv, main_group;",
     "params": ["start_date", "end_date"],
