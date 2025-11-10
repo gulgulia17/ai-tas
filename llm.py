@@ -1017,29 +1017,6 @@ def _build_history_payload_only(
     return messages
 
 
-# ---- Date coercion helpers (default bare year -> Fiscal Year) ------------
-
-def _build_fy_coercion_message(user_message: Optional[str]) -> Optional[str]:
-    """If the user mentioned a single bare year (e.g., 2025) and did not say
-    'calendar', instruct the model to assume Fiscal Year for that year and use
-    the corresponding start/end params without further questioning.
-    Applies to both *date and *_datetime parameters.
-    """
-    text = (user_message or "")
-    if not text or "calendar" in text.lower():
-        return None
-    prev_y, curr_y = _extract_years_from_text(text)
-    if curr_y and not prev_y:
-        start_y = curr_y
-        end_y = curr_y + 1
-        return (
-            f"For this request, the year {curr_y} refers to Fiscal Year (FY{start_y}-{str(end_y)[-2:]}). "
-            f"Use start_datetime/start_date = '{start_y}-04-01' and end_datetime/end_date = '{end_y}-03-31'. "
-            "Do not ask the user to choose between calendar vs fiscal unless they explicitly say 'calendar'."
-        )
-    return None
-
-
 def chat_with_memory_by_session_id(
     session_id: int,
     user_message: str,
@@ -1066,10 +1043,6 @@ def chat_with_memory_by_session_id(
 
     messages = _build_history_payload_only(history, system_prompt=system_prompt)
     client = get_gemini_client()
-    # Prefer FY automatically for bare year mentions
-    fy_hint = _build_fy_coercion_message(user_message)
-    if fy_hint:
-        messages.append({"role": "system", "content": fy_hint})
 
     response = client.chat.completions.create(
         model=AI_MODEL,
@@ -1165,15 +1138,6 @@ def chat_with_memory_by_session_id(
                             ).choices[0].message.content.strip()
                         except Exception:
                             summary = "Here are the results in ₹ Cr."
-                        # Add FY note if user specified a bare year
-                        def _fy_note(text: Optional[str]) -> Optional[str]:
-                            prev_y, curr_y = _extract_years_from_text(text or "")
-                            if curr_y and not prev_y and ("calendar" not in (text or "").lower()):
-                                start_y = curr_y
-                                end_y = curr_y + 1
-                                return f"Period assumed: Fiscal Year FY{start_y}-{str(end_y)[-2:]} (Apr 1, {start_y} – Mar 31, {end_y})."
-                            return None
-                        note_text = _fy_note(user_message)
                         return {
                             "status": "ok",
                             "mode": "data",
@@ -1182,7 +1146,6 @@ def chat_with_memory_by_session_id(
                             "columns": columns,
                             "chart": chart,
                             "sql": sql_query,
-                            "notes": note_text,
                         }
                     # Unknown tool or bad args
                     return {"status": "error", "message": "Invalid tool invocation."}
@@ -1226,14 +1189,6 @@ def chat_with_memory_by_session_id(
                 ).choices[0].message.content.strip()
             except Exception:
                 summary = "Here are the results in ₹ Cr."
-            def _fy_note(text: Optional[str]) -> Optional[str]:
-                prev_y, curr_y = _extract_years_from_text(text or "")
-                if curr_y and not prev_y and ("calendar" not in (text or "").lower()):
-                    start_y = curr_y
-                    end_y = curr_y + 1
-                    return f"Period assumed: Fiscal Year FY{start_y}-{str(end_y)[-2:]} (Apr 1, {start_y} – Mar 31, {end_y})."
-                return None
-            note_text = _fy_note(user_message)
             return {
                 "status": "ok",
                 "mode": "data",
@@ -1242,7 +1197,6 @@ def chat_with_memory_by_session_id(
                 "columns": columns,
                 "chart": chart,
                 "sql": sql_query,
-                "notes": note_text,
             }
         # Unknown tool or bad args
         return {"status": "error", "message": "Invalid tool invocation."}
@@ -1357,10 +1311,6 @@ def chat_with_memory(
     payload = build_chat_payload(history, user_message, system_prompt=system_prompt)
     client = get_gemini_client()
 
-    # Apply FY coercion hint for bare years
-    fy_hint2 = _build_fy_coercion_message(user_message)
-    if fy_hint2:
-        payload.append({"role": "system", "content": fy_hint2})
     response = client.chat.completions.create(
         model=AI_MODEL,
         messages=payload,
