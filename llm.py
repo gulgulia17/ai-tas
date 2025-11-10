@@ -1095,16 +1095,6 @@ def chat_with_memory_by_session_id(
                 try:
                     append_query_log(user_message, sql_query, session_id)
                 except Exception:
-                if not rows:
-                    return {
-                        "status": "ok",
-                        "mode": "data",
-                        "answer": "No results found. Here is the executed SQL to verify in DB:\n" + sql_query,
-                        "rows": [],
-                        "columns": [],
-                        "chart": None,
-                        "sql": sql_query,
-                    }
                     pass
             except Exception as exc:
                 response = client.chat.completions.create(
@@ -1132,16 +1122,6 @@ def chat_with_memory_by_session_id(
                             try:
                                 append_query_log(user_message, sql_query, session_id)
                             except Exception:
-                            if not rows:
-                                return {
-                                    "status": "ok",
-                                    "mode": "data",
-                                    "answer": "No results found. Here is the executed SQL to verify in DB:\n" + sql_query,
-                                    "rows": [],
-                                    "columns": [],
-                                    "chart": None,
-                                    "sql": sql_query,
-                                }
                                 pass
                         except Exception as exc:
                             return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?" + str(exc)}
