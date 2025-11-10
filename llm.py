@@ -255,6 +255,77 @@ CASE C â€” No match:
     "id": "cost_groupwise_plan_vs_actual",
     "sql": "SELECT pm.[Project - Code] AS spv, c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' GROUP BY pm.[Project - Code], c.[Main Group] ORDER BY spv, main_group;",
     "params": ["start_date", "end_date"],
+
+  {
+    "id": "cos_amount_received_vs_paid_vendor",
+    "sql": "SELECT [SPV] AS spv, SUM(COALESCE([Invoice Paid by Authority],0)) AS amount_received_from_authority, SUM(COALESCE([Amount Paid to Vendor],0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [SPV] ORDER BY spv;",
+    "params": [],
+    "keywords": [
+      "amount received vs amount paid to vendor",
+      "received vs paid to vendor",
+      "invoice paid by authority vs vendor payment"
+    ]
+  },
+  {
+    "id": "cos_amount_pending_from_authority",
+    "sql": "SELECT [SPV] AS spv, SUM(COALESCE([Invoice raised by Authority],0)) AS invoice_raised_by_authority, SUM(COALESCE([Invoice Paid by Authority],0)) AS invoice_paid_by_authority, SUM(COALESCE([Invoice raised by Authority],0)) - SUM(COALESCE([Invoice Paid by Authority],0)) AS pending_from_authority FROM sap_prod.dbo.[COS Data] GROUP BY [SPV] ORDER BY spv;",
+    "params": [],
+    "keywords": [
+      "amount pending from authority",
+      "pending from authority",
+      "invoice raised vs paid by authority"
+    ]
+  },
+  {
+    "id": "cos_details_po_issued",
+    "sql": "SELECT [SPV] AS spv, SUM(COALESCE([COS Approved],0)) AS cos_approved, SUM(COALESCE([PO issued],0)) AS po_issued FROM sap_prod.dbo.[COS Data] GROUP BY [SPV] ORDER BY spv;",
+    "params": [],
+    "keywords": [
+      "details of po issued",
+      "po issued details",
+      "cos approved and po issued"
+    ]
+  },
+  {
+    "id": "cos_details_pending_po",
+    "sql": "SELECT [SPV] AS spv, SUM(COALESCE([COS Approved],0)) AS cos_approved, SUM(COALESCE([PO issued],0)) AS po_issued, SUM(COALESCE([COS Approved],0)) - SUM(COALESCE([PO issued],0)) AS pending_pos FROM sap_prod.dbo.[COS Data] GROUP BY [SPV] ORDER BY spv;",
+    "params": [],
+    "keywords": [
+      "details of pending po",
+      "pending po details",
+      "pending pos"
+    ]
+  },
+  {
+    "id": "cos_details_equipment",
+    "sql": "SELECT [SPV] AS spv, SUM(COALESCE([COS Order],0)) AS cos_order, SUM(COALESCE([Invoice Raised],0)) AS invoice_raised, SUM(COALESCE([Amount Received],0)) AS amount_received, SUM(COALESCE([PO issued],0)) AS po_issued, SUM(COALESCE([Amount paid to Vendor],0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [SPV] ORDER BY spv;",
+    "params": [],
+    "keywords": [
+      "details of equipment cos",
+      "equipment cos details",
+      "cos order invoice amount received po issued amount paid to vendor"
+    ]
+  },
+  {
+    "id": "cos_summary_spv_wise",
+    "sql": "SELECT [SPV] AS spv, [Department] AS department, SUM(COALESCE([COS Order],0)) AS cos_order, SUM(COALESCE([Invoice Raised],0)) AS invoice_raised, SUM(COALESCE([Amount Received],0)) AS amount_received, SUM(COALESCE([PO issued],0)) AS po_issued, SUM(COALESCE([Amount paid to Vendor],0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [SPV], [Department] ORDER BY spv, department;",
+    "params": [],
+    "keywords": [
+      "summary of spv wise cos",
+      "spv wise cos summary",
+      "spv department cos"
+    ]
+  },
+  {
+    "id": "cos_summary_department_wise",
+    "sql": "SELECT [Department] AS department, SUM(COALESCE([COS Order],0)) AS cos_order, SUM(COALESCE([Invoice Raised],0)) AS invoice_raised, SUM(COALESCE([Amount Received],0)) AS amount_received, SUM(COALESCE([PO issued],0)) AS po_issued, SUM(COALESCE([Amount paid to Vendor],0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [Department] ORDER BY department;",
+    "params": [],
+    "keywords": [
+      "summary of department wise cos",
+      "department wise cos summary",
+      "department cos"
+    ]
+  }
     "keywords": [
       "groupwise cost",
       "cost of operations",
@@ -510,6 +581,21 @@ CASE C â€” No match:
   {
     "id": "sbu_traffic_plan_vs_actual",
     "sql": "SELECT sbu,\n      ROUND(COALESCE(SUM(planned_traffic),0),2) AS planned_traffic,\n      COALESCE(SUM(actual_traffic),0) AS actual_traffic,\n      COALESCE(SUM(actual_traffic),0)-COALESCE(SUM(planned_traffic),0) AS variance_traffic,\n      CASE WHEN COALESCE(SUM(planned_traffic),0)=0 THEN NULL ELSE ROUND((COALESCE(SUM(actual_traffic),0)-COALESCE(SUM(planned_traffic),0))*100.0/NULLIF(COALESCE(SUM(planned_traffic),0),0),2) END AS variance_pct,\n      CASE WHEN COALESCE(SUM(planned_traffic),0)=0 THEN NULL ELSE ROUND(COALESCE(SUM(actual_traffic),0)*100.0/NULLIF(COALESCE(SUM(planned_traffic),0),0),2) END AS achievement_pct\n    FROM (\n      SELECT CASE\n               WHEN project_name IN ('BPPTL','CSJTPL','BRTPL','DPTL','SUTPL','IHPL') THEN 'SBU 1'\n               WHEN project_name IN ('DHTPL','KTTRL','KWTPL','WATL','BHTPL','HYTPL','SEL') THEN 'SBU 2'\n               ELSE 'Other' END AS sbu,\n             COALESCE(a.actual_traffic,0) AS actual_traffic,\n             COALESCE(b.planned_traffic,0) AS planned_traffic\n      FROM (\n        SELECT CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END AS project_name,\n               SUM(COALESCE(dt.traffic_count,0)) AS actual_traffic\n        FROM proddb.dbo.daily_transaction_final AS dt\n        WHERE dt.transaction_date_time>=CAST('{start_datetime}' AS datetime)\n          AND dt.transaction_date_time<=CAST('{end_datetime}' AS datetime)\n        GROUP BY CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END\n      ) AS a\n      FULL OUTER JOIN (\n        SELECT CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END AS project_name,\n               SUM(CAST([Traffic Budgets] AS DECIMAL(18,2))) AS planned_traffic\n        FROM proddb.dbo.Budget_Traffic AS bt\n        WHERE bt.[Year]=CONCAT('FY',RIGHT(CAST(CASE WHEN MONTH(CAST('{start_datetime}' AS date))<4 THEN YEAR(CAST('{start_datetime}' AS date))-1 ELSE YEAR(CAST('{start_datetime}' AS date)) END AS char(4)),2),'-',RIGHT(CAST(CASE WHEN MONTH(CAST('{start_datetime}' AS date))<4 THEN YEAR(CAST('{start_datetime}' AS date)) ELSE YEAR(CAST('{start_datetime}' AS date))+1 END AS char(4)),2))\n        GROUP BY CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END\n      ) AS b ON b.project_name=a.project_name\n      WHERE COALESCE(a.project_name,b.project_name) IN ('BPPTL','CSJTPL','BRTPL','DPTL','SUTPL','IHPL','DHTPL','KTTRL','KWTPL','WATL','BHTPL','HYTPL','SEL')\n    ) AS per_project\n    WHERE sbu IN ('SBU 1','SBU 2')\n    GROUP BY sbu\n    ORDER BY sbu;",
+  {
+    "id": "sbu_revenue_yoy_growth",
+    "sql": "SELECT sbu, ROUND(COALESCE(CAST(curr_revenue AS DECIMAL(18,2)),0),2) AS total_revenue_current_year, ROUND(COALESCE(CAST(prev_revenue AS DECIMAL(18,2)),0),2) AS total_revenue_previous_year, CASE WHEN prev_revenue=0 THEN NULL ELSE ROUND(((curr_revenue - prev_revenue)*100.0)/NULLIF(prev_revenue,0),2) END AS yoy_change_pct FROM ( SELECT CASE WHEN project IN ('BPPTL','CSJTPL','BRTPL','DPTL','SUTPL','IHPL') THEN 'SBU 1' WHEN project IN ('DHTPL','KTTRL','KWTPL','WATL','BHTPL','HYTPL','SEL') THEN 'SBU 2' ELSE 'Other' END AS sbu, SUM(CASE WHEN [date]>='{start_datetime}' AND [date]<='{end_datetime}' THEN COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) ELSE 0 END) AS curr_revenue, SUM(CASE WHEN [date]>='{previous_start_datetime}' AND [date]<='{previous_end_datetime}' THEN COALESCE(TRY_CONVERT(DECIMAL(18,2),cash),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),fastag),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),others),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),overload),0)+COALESCE(TRY_CONVERT(DECIMAL(18,2),pass_amount),0)-COALESCE(TRY_CONVERT(DECIMAL(18,2),double_penalty),0) ELSE 0 END) AS prev_revenue FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{previous_start_datetime}' AND [date]<='{end_datetime}' AND project IN ('BPPTL','CSJTPL','BRTPL','DPTL','SUTPL','IHPL','DHTPL','KTTRL','KWTPL','WATL','BHTPL','HYTPL','SEL') GROUP BY CASE WHEN project IN ('BPPTL','CSJTPL','BRTPL','DPTL','SUTPL','IHPL') THEN 'SBU 1' WHEN project IN ('DHTPL','KTTRL','KWTPL','WATL','BHTPL','HYTPL','SEL') THEN 'SBU 2' ELSE 'Other' END ) AS t WHERE sbu IN ('SBU 1','SBU 2') ORDER BY yoy_change_pct DESC;",
+    "params": ["start_datetime", "end_datetime", "previous_start_datetime", "previous_end_datetime"],
+    "keywords": [
+      "sbu wise yoy revenue",
+      "revenue growth yoy sbu wise",
+      "sbu yoy revenue growth",
+      "sbu revenue yoy",
+      "yoy revenue sbu",
+      "revenue yoy sbu wise",
+      "sbu wise revenue growth yoy",
+      "revenue growth yoy sbu"
+    ]
+  },
     "params": ["start_datetime", "end_datetime"],
     "keywords": [
       "sbu wise planned vs actual traffic",
