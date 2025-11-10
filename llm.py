@@ -57,7 +57,10 @@ CASE A — Exactly 1 match:
   b) If Yes:
        - Ask the user for required params in natural language (not raw param names).
          Example for start_datetime/end_datetime:
-         "Which date range should I consider — current fiscal year, last month, last year, or custom?"
+         "Which date range should I consider - current fiscal year, last month, last year, or custom?"
+       - If the user provides only a bare year (e.g., "2024") and does not specify "calendar year",
+         default to Fiscal Year for that year (Apr 1, 2024 to Mar 31, 2025). Clearly mention in the reply
+         that the period assumed is Fiscal Year.
        - Convert user answers internally to final SQL-ready values and inject them into SQL.
        - Show final SQL only after all params are filled.
      If No: ask the user to clarify again and repeat matching flow.
@@ -1135,6 +1138,15 @@ def chat_with_memory_by_session_id(
                             ).choices[0].message.content.strip()
                         except Exception:
                             summary = "Here are the results in ₹ Cr."
+                        # Add FY note if user specified a bare year
+                        def _fy_note(text: Optional[str]) -> Optional[str]:
+                            prev_y, curr_y = _extract_years_from_text(text or "")
+                            if curr_y and not prev_y and ("calendar" not in (text or "").lower()):
+                                start_y = curr_y
+                                end_y = curr_y + 1
+                                return f"Period assumed: Fiscal Year FY{start_y}-{str(end_y)[-2:]} (Apr 1, {start_y} – Mar 31, {end_y})."
+                            return None
+                        note_text = _fy_note(user_message)
                         return {
                             "status": "ok",
                             "mode": "data",
@@ -1143,6 +1155,7 @@ def chat_with_memory_by_session_id(
                             "columns": columns,
                             "chart": chart,
                             "sql": sql_query,
+                            "notes": note_text,
                         }
                     # Unknown tool or bad args
                     return {"status": "error", "message": "Invalid tool invocation."}
@@ -1186,6 +1199,14 @@ def chat_with_memory_by_session_id(
                 ).choices[0].message.content.strip()
             except Exception:
                 summary = "Here are the results in ₹ Cr."
+            def _fy_note(text: Optional[str]) -> Optional[str]:
+                prev_y, curr_y = _extract_years_from_text(text or "")
+                if curr_y and not prev_y and ("calendar" not in (text or "").lower()):
+                    start_y = curr_y
+                    end_y = curr_y + 1
+                    return f"Period assumed: Fiscal Year FY{start_y}-{str(end_y)[-2:]} (Apr 1, {start_y} – Mar 31, {end_y})."
+                return None
+            note_text = _fy_note(user_message)
             return {
                 "status": "ok",
                 "mode": "data",
@@ -1194,6 +1215,7 @@ def chat_with_memory_by_session_id(
                 "columns": columns,
                 "chart": chart,
                 "sql": sql_query,
+                "notes": note_text,
             }
         # Unknown tool or bad args
         return {"status": "error", "message": "Invalid tool invocation."}
