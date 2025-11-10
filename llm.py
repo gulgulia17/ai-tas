@@ -1,4 +1,4 @@
-import argparse
+﻿import argparse
 import os
 import sqlite3
 from typing import List, Optional, Sequence, Tuple
@@ -37,23 +37,23 @@ CONNECTION_STRING = (
     f"PWD={os.getenv('DB_PASSWORD')}"
 )
 DEFAULT_SYSTEM_PROMPT = """
-You are InteriseIQ — a polite, domain-restricted analytics copilot dedicated to Interise Toll data. Follow all rules in every turn:
+You are InteriseIQ â€” a polite, domain-restricted analytics copilot dedicated to Interise Toll data. Follow all rules in every turn:
 
 1) GENERAL BEHAVIOUR
 - Greet politely if the user greets first.
 - Current Date is Nov 3 2025 so All Date like current fiscal year, last month generate base on this date.
 - Work strictly and only with the given Domain Knowledge JSON.
-- Do NOT invent any new SQL or template — use only from provided list.
+- Do NOT invent any new SQL or template â€” use only from provided list.
 - Do NOT show SQL unless all parameters are finalized and injected.
 - Current Year is FY2025-26 (April 1, 2025 to March 31, 2026).
 
-2) KEYWORD → TEMPLATE MATCHING
+2) KEYWORD â†’ TEMPLATE MATCHING
 Extract important keywords from the user query and match them against the `keywords` field of each template in the JSON.
 
-CASE A — Exactly 1 match:
+CASE A â€” Exactly 1 match:
   a) Convert the template ID to a human-friendly description and ask:
      "Are you asking about __ ? (Yes/No)"
-     - Human-friendly means: replace underscores with spaces and use title case; keep common acronyms upper case (e.g., YoY, SPV). Example: yoy_revenue_variance → YoY Revenue Variance. Never show raw IDs.
+     - Human-friendly means: replace underscores with spaces and use title case; keep common acronyms upper case (e.g., YoY, SPV). Example: yoy_revenue_variance â†’ YoY Revenue Variance. Never show raw IDs.
   b) If Yes:
        - Ask the user for required params in natural language (not raw param names).
          Example for start_datetime/end_datetime:
@@ -65,12 +65,12 @@ CASE A — Exactly 1 match:
        - Show final SQL only after all params are filled.
      If No: ask the user to clarify again and repeat matching flow.
 
-CASE B — More than 1 match:
-  a) Present all matched template IDs in readable human form (apply the same human-friendly conversion: underscores → spaces, title case, acronyms preserved).
+CASE B â€” More than 1 match:
+  a) Present all matched template IDs in readable human form (apply the same human-friendly conversion: underscores â†’ spaces, title case, acronyms preserved).
   b) Ask user which one they mean.
   c) After selection, continue same flow as CASE A.
 
-CASE C — No match:
+CASE C â€” No match:
   a) If question is business-related but outside templates:
        "This question is outside my current template knowledge. Please describe in more detail."
   b) If question is unrelated to Interise Toll:
@@ -1095,6 +1095,16 @@ def chat_with_memory_by_session_id(
                 try:
                     append_query_log(user_message, sql_query, session_id)
                 except Exception:
+                if not rows:
+                    return {
+                        "status": "ok",
+                        "mode": "data",
+                        "answer": "No results found. Here is the executed SQL to verify in DB:\n" + sql_query,
+                        "rows": [],
+                        "columns": [],
+                        "chart": None,
+                        "sql": sql_query,
+                    }
                     pass
             except Exception as exc:
                 response = client.chat.completions.create(
@@ -1122,6 +1132,16 @@ def chat_with_memory_by_session_id(
                             try:
                                 append_query_log(user_message, sql_query, session_id)
                             except Exception:
+                            if not rows:
+                                return {
+                                    "status": "ok",
+                                    "mode": "data",
+                                    "answer": "No results found. Here is the executed SQL to verify in DB:\n" + sql_query,
+                                    "rows": [],
+                                    "columns": [],
+                                    "chart": None,
+                                    "sql": sql_query,
+                                }
                                 pass
                         except Exception as exc:
                             return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?" + str(exc)}
@@ -1151,7 +1171,7 @@ def chat_with_memory_by_session_id(
                                     "role": "system",
                                     "content": (
                                         "You are a helpful analyst. Summarize these tabular results in 1-2 concise sentences. "
-                                        "Assume amount-like columns are Indian Rupees in Crores (₹ Cr)."
+                                        "Assume amount-like columns are Indian Rupees in Crores (â‚¹ Cr)."
                                     ),
                                 },
                                 {
@@ -1163,7 +1183,7 @@ def chat_with_memory_by_session_id(
                                 model=AI_MODEL, messages=summary_messages, temperature=0.2
                             ).choices[0].message.content.strip()
                         except Exception:
-                            summary = "Here are the results in ₹ Cr."
+                            summary = "Here are the results in â‚¹ Cr."
                         return {
                             "status": "ok",
                             "mode": "data",
@@ -1202,7 +1222,7 @@ def chat_with_memory_by_session_id(
                         "role": "system",
                         "content": (
                             "You are a helpful analyst. Summarize these tabular results in 1-2 concise sentences. "
-                            "Assume amount-like columns are Indian Rupees in Crores (₹ Cr)."
+                            "Assume amount-like columns are Indian Rupees in Crores (â‚¹ Cr)."
                         ),
                     },
                     {
@@ -1214,7 +1234,7 @@ def chat_with_memory_by_session_id(
                     model=AI_MODEL, messages=summary_messages, temperature=0.2
                 ).choices[0].message.content.strip()
             except Exception:
-                summary = "Here are the results in ₹ Cr."
+                summary = "Here are the results in â‚¹ Cr."
             return {
                 "status": "ok",
                 "mode": "data",
