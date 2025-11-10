@@ -258,7 +258,7 @@ CASE C â€” No match:
 
   {
     "id": "cos_amount_received_vs_paid_vendor",
-    "sql": "SELECT [SPV] AS spv, SUM(COALESCE([Invoice Paid by Authority],0)) AS amount_received_from_authority, SUM(COALESCE([Amount Paid to Vendor],0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [SPV] ORDER BY spv;",
+    "sql": "SELECT [SPV Name] AS spv, SUM(COALESCE([Amount received from Authority],0)) AS amount_received_from_authority, SUM(COALESCE([Amount Paid to vendor],0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name] ORDER BY spv;",
     "params": [],
     "keywords": [
       "amount received vs amount paid to vendor",
