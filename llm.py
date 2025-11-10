@@ -100,6 +100,23 @@ CASE C — No match:
     ]
   },
   {
+    "id": "cost_spv_group_plan_vs_actual",
+    "sql": "SELECT pm.[Project - Code] AS spv, c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' AND c.RBUKRS = '{rbukrs}' AND c.[Main Group] = '{main_group}' GROUP BY pm.[Project - Code], c.[Main Group] ORDER BY spv, main_group;",
+    "params": ["start_date", "end_date", "rbukrs", "main_group"],
+    "keywords": [
+      "spv admin expenses budget vs actual",
+      "admin expenses for spv",
+      "spv subgroup budget vs actual",
+      "spv main group budget vs actual",
+      "spv nature wise budget vs actual",
+      "spv cost for",
+      "company code cost for",
+      "rbukrs cost for",
+      "for spv",
+      "for company code"
+    ]
+  },
+  {
     "id": "cost_total_for_period",
     "sql": "SELECT SUM(COALESCE(c.Actual,0)) AS total_actual_cost, SUM(COALESCE(c.Budget,0)) AS total_planned_cost FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}';",
     "params": ["start_date", "end_date"],
@@ -168,7 +185,16 @@ CASE C — No match:
       "electrical maintenance",
       "mechanical maintenance",
       "particular sub group cost",
-      "budget vs actual for sub group"
+      "budget vs actual for sub group",
+      "actual and budget for",
+      "actual costs and budget for",
+      "actual vs budget for",
+      "budget and actual for",
+      "actual and budget of",
+      "main group actual and budget",
+      "subgroup actual and budget",
+      "nature wise actual and budget",
+      "nature actual vs budget"
     ]
   },
   {
