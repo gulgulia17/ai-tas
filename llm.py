@@ -883,7 +883,7 @@ CASE C — No match:
   },
   {
     "id": "fm_claims_realised_summary",
-    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim Extension of time],0)) AS [Claim by SPV], SUM(COALESCE([NHAI HQ Extension of time],0)) AS [Approval by Authority] FROM sap_prod.dbo.[Force Majeure] WHERE CAST([NHAI Date] AS date) >= CAST('{start_date}' AS date) AND CAST([NHAI Date] AS date) <= CAST('{end_date}' AS date) AND (COALESCE([NHAI HQ Extension of time],0) > 0 OR COALESCE([NHAI HQ  Time Status], '') IN ('Approved','Accepted','Recommended','Realised','Realized')) GROUP BY [SPV] ORDER BY [SPV];",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim Extension of time],0)) AS [Claim by SPV], SUM(COALESCE([NHAI HQ Extension of time],0)) AS [Approval by Authority] FROM sap_prod.dbo.[Force Majeure] WHERE TRY_CONVERT(date, [NHAI Date]) >= CAST('{start_date}' AS date) AND TRY_CONVERT(date, [NHAI Date]) <= CAST('{end_date}' AS date) AND (COALESCE([NHAI HQ Extension of time],0) > 0 OR COALESCE([NHAI HQ  Time Status], '') IN ('Approved','Accepted','Recommended','Realised','Realized')) GROUP BY [SPV] ORDER BY [SPV];",
     "params": ["start_date", "end_date"],
     "keywords": [
       "summary of force majeure claims realised",
@@ -894,7 +894,7 @@ CASE C — No match:
   },
   {
     "id": "fm_ie_recommended_summary",
-    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim Extension of time],0)) AS [Claim by SPV], SUM(COALESCE([IE Extension of time],0)) AS [Recommended by IE] FROM sap_prod.dbo.[Force Majeure] WHERE CAST([IE Date] AS date) >= CAST('{start_date}' AS date) AND CAST([IE Date] AS date) <= CAST('{end_date}' AS date) AND (COALESCE([IE Extension of time],0) > 0 OR COALESCE([IE Claims Time Status], '') IN ('Recommended','Accepted','Approved')) GROUP BY [SPV] ORDER BY [SPV];",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim Extension of time],0)) AS [Claim by SPV], SUM(COALESCE([IE Extension of time],0)) AS [Recommended by IE] FROM sap_prod.dbo.[Force Majeure] WHERE TRY_CONVERT(date, [IE Date]) >= CAST('{start_date}' AS date) AND TRY_CONVERT(date, [IE Date]) <= CAST('{end_date}' AS date) AND (COALESCE([IE Extension of time],0) > 0 OR COALESCE([IE Claims Time Status], '') IN ('Recommended','Accepted','Approved')) GROUP BY [SPV] ORDER BY [SPV];",
     "params": ["start_date", "end_date"],
     "keywords": [
       "summary of force majeure claim recommended by ie",
@@ -905,7 +905,7 @@ CASE C — No match:
   },
   {
     "id": "fm_pd_recommended_summary",
-    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim Extension of time],0)) AS [Claim by SPV], SUM(COALESCE([PD Extension of time],0)) AS [Recommended by PD] FROM sap_prod.dbo.[Force Majeure] WHERE CAST([PD Date] AS date) >= CAST('{start_date}' AS date) AND CAST([PD Date] AS date) <= CAST('{end_date}' AS date) AND (COALESCE([PD Extension of time],0) > 0 OR COALESCE([PD Claims Time Status], '') IN ('Recommended','Accepted','Approved')) GROUP BY [SPV] ORDER BY [SPV];",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim Extension of time],0)) AS [Claim by SPV], SUM(COALESCE([PD Extension of time],0)) AS [Recommended by PD] FROM sap_prod.dbo.[Force Majeure] WHERE TRY_CONVERT(date, [PD Date]) >= CAST('{start_date}' AS date) AND TRY_CONVERT(date, [PD Date]) <= CAST('{end_date}' AS date) AND (COALESCE([PD Extension of time],0) > 0 OR COALESCE([PD Claims Time Status], '') IN ('Recommended','Accepted','Approved')) GROUP BY [SPV] ORDER BY [SPV];",
     "params": ["start_date", "end_date"],
     "keywords": [
       "summary of force majeure claim recommended by pd",
@@ -916,7 +916,7 @@ CASE C — No match:
   },
   {
     "id": "fm_ro_recommended_summary",
-    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim Extension of time],0)) AS [Claim by SPV], SUM(COALESCE([RO Extension of time],0)) AS [Recommended by RO] FROM sap_prod.dbo.[Force Majeure] WHERE CAST([RO Date] AS date) >= CAST('{start_date}' AS date) AND CAST([RO Date] AS date) <= CAST('{end_date}' AS date) AND (COALESCE([RO Extension of time],0) > 0 OR COALESCE([RO Claims Time Status], '') IN ('Recommended','Accepted','Approved')) GROUP BY [SPV] ORDER BY [SPV];",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim Extension of time],0)) AS [Claim by SPV], SUM(COALESCE([RO Extension of time],0)) AS [Recommended by RO] FROM sap_prod.dbo.[Force Majeure] WHERE TRY_CONVERT(date, [RO Date]) >= CAST('{start_date}' AS date) AND TRY_CONVERT(date, [RO Date]) <= CAST('{end_date}' AS date) AND (COALESCE([RO Extension of time],0) > 0 OR COALESCE([RO Claims Time Status], '') IN ('Recommended','Accepted','Approved')) GROUP BY [SPV] ORDER BY [SPV];",
     "params": ["start_date", "end_date"],
     "keywords": [
       "summary of force majeure claim recommended by ro",
