@@ -621,7 +621,7 @@ def run_llm_bridge(question: str, session_id: int) -> Tuple[str, Optional[Dict[s
     try:
         result = llm_chat(session_id, question)
     except Exception as exc:  # noqa: BLE001
-        return (f"Right now i can't think, can you ask me after some time", None)
+        return (f"LLM bridge error: {exc}", None)
 
     if not isinstance(result, dict) or result.get("status") != "ok":
         message = (result.get("message") if isinstance(result, dict) else None) or "I couldn't process that just now."
