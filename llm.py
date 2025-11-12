@@ -880,7 +880,52 @@ CASE C — No match:
       "ro recommendation summary",
       "claims recommended by ro"
     ]
-  }]
+  },
+  {
+    "id": "fm_claims_realised_summary",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([HQ Approval ],0)) AS [Approval by Authority] FROM sap_prod.dbo.[Force Majeure] GROUP BY [SPV] ORDER BY [SPV];",
+    "params": [],
+    "keywords": [
+      "summary of force majeure claims realised",
+      "force majeure claims realised",
+      "fm claims realised",
+      "force majeure realised summary"
+    ]
+  },
+  {
+    "id": "fm_ie_recommended_summary",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([IE Recommendation],0)) AS [Recommended by IE] FROM sap_prod.dbo.[Force Majeure] GROUP BY [SPV] ORDER BY [SPV];",
+    "params": [],
+    "keywords": [
+      "summary of force majeure claim recommended by ie",
+      "force majeure recommended by ie",
+      "fm recommended by ie",
+      "ie recommendation force majeure"
+    ]
+  },
+  {
+    "id": "fm_pd_recommended_summary",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([PD Recommendation],0)) AS [Recommended by PD] FROM sap_prod.dbo.[Force Majeure] GROUP BY [SPV] ORDER BY [SPV];",
+    "params": [],
+    "keywords": [
+      "summary of force majeure claim recommended by pd",
+      "force majeure recommended by pd",
+      "fm recommended by pd",
+      "pd recommendation force majeure"
+    ]
+  },
+  {
+    "id": "fm_ro_recommended_summary",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([RO Recommendation],0)) AS [Recommended by RO] FROM sap_prod.dbo.[Force Majeure] GROUP BY [SPV] ORDER BY [SPV];",
+    "params": [],
+    "keywords": [
+      "summary of force majeure claim recommended by ro",
+      "force majeure recommended by ro",
+      "fm recommended by ro",
+      "ro recommendation force majeure"
+    ]
+  }
+]
 
 
 5) TONE
