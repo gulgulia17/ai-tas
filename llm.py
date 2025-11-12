@@ -35,13 +35,20 @@ _SPV_ALIAS_MAP = {
     "AJTL": "CSJTPL",
 }
 
+
 def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
     import re
     if not text:
         return None
     t = text.strip()
+    # Ignore short confirmations or generic replies
+    if re.fullmatch(r"\s*(yes|no|ok|okay|y|n)\s*", t, flags=re.IGNORECASE):
+        return None
     GENERIC_TERMS = {
-        'TRAFFIC','REVENUE','BUDGET','PLAN','ACTUAL','TARGET','VARIANCE','YOY','COMPARISON','COMPARE','CLAIMS','CLAIM','EXEMPTION','COST','EXPENSE','EXPENSES'
+        'TRAFFIC','REVENUE','BUDGET','PLAN','ACTUAL','TARGET','VARIANCE','YOY','COMPARISON','COMPARE',
+        'CLAIMS','CLAIM','EXEMPTION','COST','EXPENSE','EXPENSES','DATA','REPORT','SUMMARY',
+        'YES','NO','OK','OKAY','PLEASE','THANKS','THANK','HELLO','HI',
+        'JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'
     }
     patterns = [
         r"\bspv\s*[:\-]?\s*([A-Za-z0-9_\-/]{2,20})",
@@ -56,6 +63,7 @@ def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
             if not cand:
                 continue
             upper = cand.upper()
+            # Skip pure numbers or FY-like tokens (e.g., 2025, FY2025, FY 24)
             if upper.isdigit() or re.match(r"^(?:FY\s*)?(?:20)?\d{2}$", upper, flags=re.IGNORECASE):
                 continue
             if upper in GENERIC_TERMS:
@@ -63,6 +71,9 @@ def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
             if not re.search(r"[A-Za-z]", cand):
                 continue
             return _SPV_ALIAS_MAP.get(upper, upper)
+    # Only consider fallback token scan if the text contains SPV cues
+    if not re.search(r"\b(spv|project|for|of)\b", t, flags=re.IGNORECASE):
+        return None
     tokens = re.findall(r"[A-Z]{3,8}", t.upper())
     for tok in tokens:
         if tok in _SPV_ALIAS_MAP:
