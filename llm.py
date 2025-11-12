@@ -1303,12 +1303,7 @@ def chat_with_memory_by_session_id(
                 except Exception:
                     pass
             except Exception as exc:
-                response = client.chat.completions.create(
-                    model=AI_MODEL,
-                    messages=messages,
-                    tools=tools,
-                    temperature=0.3,
-                )
+                return {"status": "error", "message": f"Query failed: {exc}\nSQL:\n{sql_query}"}
 
                 choice = response.choices[0]
                 # New code same code 
@@ -1331,7 +1326,7 @@ def chat_with_memory_by_session_id(
                             except Exception:
                                 pass
                         except Exception as exc:
-                            return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?" + str(exc)}
+                            return {"status": "error", "message": f"Query failed: {exc}\nSQL:\n{sql_query}"}
                         prev_txt, curr_txt = _extract_years_from_text(user_message)
                         prev_row, curr_row = _infer_years_from_rows(rows)
                         prev_year = prev_row or prev_txt
@@ -1559,12 +1554,15 @@ def chat_with_memory(
       if function_name == 'execute_query':
         sql_query = function_args.get('sql_query')
         sql_query = _inject_spv_filter_if_needed(user_message, sql_query)
-        result = execute_query(sql_query)
-        result = _convert_rows_currency_to_crore(result)
         try:
-          append_query_log(user_message, sql_query, None)
-        except Exception:
-            return {"status": "error", "message": "Oops! My memory\'s a bit overloaded, so I can\'t recall your last question. Could you repeat it?" + str(exc)}
+          result = execute_query(sql_query)
+          result = _convert_rows_currency_to_crore(result)
+          try:
+            append_query_log(user_message, sql_query, None)
+          except Exception:
+            pass
+        except Exception as exc:
+          return {"status": "error", "message": f"Query failed: {exc}\nSQL:\n{sql_query}"}
 
         print(result)
       return "Query"
