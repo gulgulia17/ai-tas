@@ -40,6 +40,9 @@ def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
     if not text:
         return None
     t = text.strip()
+    GENERIC_TERMS = {
+        'TRAFFIC','REVENUE','BUDGET','PLAN','ACTUAL','TARGET','VARIANCE','YOY','COMPARISON','COMPARE','CLAIMS','CLAIM','EXEMPTION','COST','EXPENSE','EXPENSES'
+    }
     patterns = [
         r"\bspv\s*[:\-]?\s*([A-Za-z0-9_\-/]{2,20})",
         r"\bproject\s*[:\-]?\s*([A-Za-z0-9_\-/]{2,20})",
@@ -50,18 +53,23 @@ def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
         m = re.search(pat, t, flags=re.IGNORECASE)
         if m:
             cand = m.group(1).strip().strip("'\"")
-            if cand:
-                upper = cand.upper()
-                return _SPV_ALIAS_MAP.get(upper, upper)
-    # Fallback: standalone codes like AJTL, CSJTPL etc.
+            if not cand:
+                continue
+            upper = cand.upper()
+            if upper.isdigit() or re.match(r"^(?:FY\s*)?(?:20)?\d{2}$", upper, flags=re.IGNORECASE):
+                continue
+            if upper in GENERIC_TERMS:
+                continue
+            if not re.search(r"[A-Za-z]", cand):
+                continue
+            return _SPV_ALIAS_MAP.get(upper, upper)
     tokens = re.findall(r"[A-Z]{3,8}", t.upper())
     for tok in tokens:
         if tok in _SPV_ALIAS_MAP:
             return _SPV_ALIAS_MAP[tok]
-        if len(tok) >= 3:
+        if len(tok) >= 3 and tok not in GENERIC_TERMS:
             return tok
     return None
-
 def _sanitize_spv_literal(spv: str) -> str:
     s = (spv or "").upper()
     return "".join(ch for ch in s if ("A" <= ch <= "Z") or ("0" <= ch <= "9") or ch == "_")
