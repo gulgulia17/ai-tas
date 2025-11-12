@@ -1377,6 +1377,8 @@ def chat_with_memory_by_session_id(
                             ).choices[0].message.content.strip()
                         except Exception:
                             summary = "Here are the results in ₹ Cr."
+                        if not rows:
+                            summary = f"There are no results to display or summarize.\nSQL:\n{sql_query}"
                         return {
                             "status": "ok",
                             "mode": "data",
@@ -1428,6 +1430,8 @@ def chat_with_memory_by_session_id(
                 ).choices[0].message.content.strip()
             except Exception:
                 summary = "Here are the results in ₹ Cr."
+            if not rows:
+                summary = f"There are no results to display or summarize.\nSQL:\n{sql_query}"
             return {
                 "status": "ok",
                 "mode": "data",

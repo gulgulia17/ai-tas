@@ -634,7 +634,13 @@ def run_llm_bridge(question: str, session_id: int) -> Tuple[str, Optional[Dict[s
     # data mode
     rows = result.get("rows") or []
     if not rows:
-        return ((result.get("answer") or "No data found."), None)
+        # Surface the SQL used when no data so users can validate
+        msg = result.get("answer") or "No data found."
+        sql_used = result.get("sql")
+        if sql_used:
+            msg = f"{msg}\nSQL:\n{sql_used}"
+        meta = ({"sql": sql_used} if sql_used else None)
+        return (msg, meta)
 
     # Format rows (₹ and % labeling preservation handled by columns)
     serializable_rows = [format_for_metadata(r) for r in rows]
