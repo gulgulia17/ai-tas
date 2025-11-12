@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 import os
 import sqlite3
 from typing import List, Optional, Sequence, Tuple
@@ -29,6 +29,81 @@ CURRENCY_TOKENS = (
     "expenses",
 )
 
+# ---------------- SPV helpers (SQL-level narrowing) ---------------------
+_SPV_ALIAS_MAP = {
+    # Known alias normalization
+    "AJTL": "CSJTPL",
+}
+
+def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
+    import re
+    if not text:
+        return None
+    t = text.strip()
+    patterns = [
+        r"\bspv\s*[:\-]?\s*([A-Za-z0-9_\-/]{2,20})",
+        r"\bproject\s*[:\-]?\s*([A-Za-z0-9_\-/]{2,20})",
+        r"\bfor\s+([A-Za-z0-9_\-/]{2,20})",
+        r"\bof\s+([A-Za-z0-9_\-/]{2,20})",
+    ]
+    for pat in patterns:
+        m = re.search(pat, t, flags=re.IGNORECASE)
+        if m:
+            cand = m.group(1).strip().strip("'\"")
+            if cand:
+                upper = cand.upper()
+                return _SPV_ALIAS_MAP.get(upper, upper)
+    # Fallback: standalone codes like AJTL, CSJTPL etc.
+    tokens = re.findall(r"[A-Z]{3,8}", t.upper())
+    for tok in tokens:
+        if tok in _SPV_ALIAS_MAP:
+            return _SPV_ALIAS_MAP[tok]
+        if len(tok) >= 3:
+            return tok
+    return None
+
+def _sanitize_spv_literal(spv: str) -> str:
+    s = (spv or "").upper()
+    return "".join(ch for ch in s if ("A" <= ch <= "Z") or ("0" <= ch <= "9") or ch == "_")
+
+def _find_entity_label_in_select(sql: str) -> Optional[str]:
+    """Heuristically detect the selected entity label to filter on.
+    Tries common aliases: SPV, project_name, project.
+    Returns the label to reference from the outer wrapper, or None.
+    """
+    if not sql:
+        return None
+    up = sql.upper()
+    # Prefer explicit aliases via AS
+    for label in ("SPV", "PROJECT_NAME", "PROJECT"):
+        if f" AS [{label}]" in up or f" AS {label}" in up:
+            return label.title() if label != "SPV" else "SPV"
+    # Fallback simple presence in SELECT list
+    for label in ("[SPV]", "SPV", "PROJECT_NAME", "PROJECT"):
+        sel_pat = f"SELECT {label}"
+        if sel_pat in up:
+            clean = label.strip("[]")
+            return clean.title() if clean != "SPV" else "SPV"
+    return None
+
+def _inject_spv_filter_if_needed(user_message: str, sql: str) -> str:
+    spv = _detect_spv_from_text(user_message or "")
+    if not spv:
+        return sql
+    safe_spv = _sanitize_spv_literal(spv)
+    if not safe_spv:
+        return sql
+    label = _find_entity_label_in_select(sql or "")
+    if not label:
+        return sql
+    # Always bracket to be safe with spaces/casing
+    bracketed = f"[{label}]"
+    base = (sql or "").strip().rstrip(";")
+    wrapped = (
+        "SELECT * FROM (" + base + ") AS _q WHERE UPPER(CAST(_q." + bracketed + " AS NVARCHAR(128))) = '" + safe_spv + "'"
+    )
+    return wrapped
+
 CONNECTION_STRING = (
     "DRIVER={ODBC Driver 17 for SQL Server};"
     f"SERVER={os.getenv('SQL_SERVER')};"
@@ -37,23 +112,23 @@ CONNECTION_STRING = (
     f"PWD={os.getenv('DB_PASSWORD')}"
 )
 DEFAULT_SYSTEM_PROMPT = """
-You are InteriseIQ â€” a polite, domain-restricted analytics copilot dedicated to Interise Toll data. Follow all rules in every turn:
+You are InteriseIQ — a polite, domain-restricted analytics copilot dedicated to Interise Toll data. Follow all rules in every turn:
 
 1) GENERAL BEHAVIOUR
 - Greet politely if the user greets first.
 - Current Date is Nov 3 2025 so All Date like current fiscal year, last month generate base on this date.
 - Work strictly and only with the given Domain Knowledge JSON.
-- Do NOT invent any new SQL or template â€” use only from provided list.
+- Do NOT invent any new SQL or template — use only from provided list.
 - Do NOT show SQL unless all parameters are finalized and injected.
 - Current Year is FY2025-26 (April 1, 2025 to March 31, 2026).
 
-2) KEYWORD â†’ TEMPLATE MATCHING
+2) KEYWORD → TEMPLATE MATCHING
 Extract important keywords from the user query and match them against the `keywords` field of each template in the JSON.
 
-CASE A â€” Exactly 1 match:
+CASE A — Exactly 1 match:
   a) Convert the template ID to a human-friendly description and ask:
      "Are you asking about __ ? (Yes/No)"
-     - Human-friendly means: replace underscores with spaces and use title case; keep common acronyms upper case (e.g., YoY, SPV). Example: yoy_revenue_variance â†’ YoY Revenue Variance. Never show raw IDs.
+     - Human-friendly means: replace underscores with spaces and use title case; keep common acronyms upper case (e.g., YoY, SPV). Example: yoy_revenue_variance → YoY Revenue Variance. Never show raw IDs.
   b) If Yes:
        - Ask the user for required params in natural language (not raw param names).
          Example for start_datetime/end_datetime:
@@ -65,12 +140,12 @@ CASE A â€” Exactly 1 match:
        - Show final SQL only after all params are filled.
      If No: ask the user to clarify again and repeat matching flow.
 
-CASE B â€” More than 1 match:
-  a) Present all matched template IDs in readable human form (apply the same human-friendly conversion: underscores â†’ spaces, title case, acronyms preserved).
+CASE B — More than 1 match:
+  a) Present all matched template IDs in readable human form (apply the same human-friendly conversion: underscores → spaces, title case, acronyms preserved).
   b) Ask user which one they mean.
   c) After selection, continue same flow as CASE A.
 
-CASE C â€” No match:
+CASE C — No match:
   a) If question is business-related but outside templates:
        "This question is outside my current template knowledge. Please describe in more detail."
   b) If question is unrelated to Interise Toll:
@@ -750,7 +825,51 @@ CASE C â€” No match:
       "yoy revenue change"
     ]
   }
-]
+  ,{
+    "id": "target_traffic_claims_realised_summary",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([HQ Approval ],0)) AS [Approval by Authority] FROM [Target Revenue1].dbo.[Target Revenue] WHERE [Target Date] >= '{start_date}' AND [Target Date] <= '{end_date}' AND (COALESCE([HQ Claims Status], '') IN ('Approved','Realised','Realized') OR COALESCE([HQ Approval ],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
+    "params": ["start_date", "end_date"],
+    "keywords": [
+      "summary of target traffic claims realised",
+      "target traffic claims realised",
+      "claims realised summary",
+      "realised target traffic claims",
+      "realized target traffic claims"
+    ]
+  },
+  {
+    "id": "target_traffic_ie_recommended_summary",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([IE Recommendation],0)) AS [Recommended by IE] FROM [Target Revenue1].dbo.[Target Revenue] WHERE [Target Date] >= '{start_date}' AND [Target Date] <= '{end_date}' AND (COALESCE([IE Recommendation], '') <> '' OR COALESCE([IE Claim Status], '') IN ('Recommended','Accepted') OR COALESCE([IE Recommendation],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
+    "params": ["start_date", "end_date"],
+    "keywords": [
+      "summary of target traffic claim recommended by ie",
+      "ie recommended target traffic",
+      "ie recommendation summary",
+      "claims recommended by ie"
+    ]
+  },
+  {
+    "id": "target_traffic_pd_recommended_summary",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([PD Recommendation],0)) AS [Recommended by PD] FROM [Target Revenue1].dbo.[Target Revenue] WHERE [Target Date] >= '{start_date}' AND [Target Date] <= '{end_date}' AND (COALESCE([PD Recommendation], '') <> '' OR COALESCE([PD Claim Status], '') IN ('Recommended','Accepted') OR COALESCE([PD Recommendation],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
+    "params": ["start_date", "end_date"],
+    "keywords": [
+      "summary of target traffic claim recommended by pd",
+      "pd recommended target traffic",
+      "pd recommendation summary",
+      "claims recommended by pd"
+    ]
+  },
+  {
+    "id": "target_traffic_ro_recommended_summary",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([RO Recommendation],0)) AS [Recommended by RO] FROM [Target Revenue1].dbo.[Target Revenue] WHERE [Target Date] >= '{start_date}' AND [Target Date] <= '{end_date}' AND (COALESCE([RO Recommendation], '') <> '' OR COALESCE([RO Claims Status], '') IN ('Recommended','Accepted') OR COALESCE([RO Recommendation],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
+    "params": ["start_date", "end_date"],
+    "keywords": [
+      "summary of target traffic claim recommended by ro",
+      "ro recommended target traffic",
+      "ro recommendation summary",
+      "claims recommended by ro"
+    ]
+  }]
 
 
 5) TONE
@@ -1175,6 +1294,7 @@ def chat_with_memory_by_session_id(
             function_args = {}
         if function_name == "execute_query" and "sql_query" in function_args:
             sql_query = function_args["sql_query"]
+            sql_query = _inject_spv_filter_if_needed(user_message, sql_query)
             try:
                 rows = execute_query(sql_query)
                 rows = _convert_rows_currency_to_crore(rows)
@@ -1202,6 +1322,7 @@ def chat_with_memory_by_session_id(
                         function_args = {}
                     if function_name == "execute_query" and "sql_query" in function_args:
                         sql_query = function_args["sql_query"]
+                        sql_query = _inject_spv_filter_if_needed(user_message, sql_query)
                         try:
                             rows = execute_query(sql_query)
                             rows = _convert_rows_currency_to_crore(rows)
@@ -1237,7 +1358,7 @@ def chat_with_memory_by_session_id(
                                     "role": "system",
                                     "content": (
                                         "You are a helpful analyst. Summarize these tabular results in 1-2 concise sentences. "
-                                        "Assume amount-like columns are Indian Rupees in Crores (â‚¹ Cr)."
+                                        "Assume amount-like columns are Indian Rupees in Crores (₹ Cr)."
                                     ),
                                 },
                                 {
@@ -1249,7 +1370,7 @@ def chat_with_memory_by_session_id(
                                 model=AI_MODEL, messages=summary_messages, temperature=0.2
                             ).choices[0].message.content.strip()
                         except Exception:
-                            summary = "Here are the results in â‚¹ Cr."
+                            summary = "Here are the results in ₹ Cr."
                         return {
                             "status": "ok",
                             "mode": "data",
@@ -1288,7 +1409,7 @@ def chat_with_memory_by_session_id(
                         "role": "system",
                         "content": (
                             "You are a helpful analyst. Summarize these tabular results in 1-2 concise sentences. "
-                            "Assume amount-like columns are Indian Rupees in Crores (â‚¹ Cr)."
+                            "Assume amount-like columns are Indian Rupees in Crores (₹ Cr)."
                         ),
                     },
                     {
@@ -1300,7 +1421,7 @@ def chat_with_memory_by_session_id(
                     model=AI_MODEL, messages=summary_messages, temperature=0.2
                 ).choices[0].message.content.strip()
             except Exception:
-                summary = "Here are the results in â‚¹ Cr."
+                summary = "Here are the results in ₹ Cr."
             return {
                 "status": "ok",
                 "mode": "data",
@@ -1437,6 +1558,7 @@ def chat_with_memory(
       function_args = json.loads(function_args_json)
       if function_name == 'execute_query':
         sql_query = function_args.get('sql_query')
+        sql_query = _inject_spv_filter_if_needed(user_message, sql_query)
         result = execute_query(sql_query)
         result = _convert_rows_currency_to_crore(result)
         try:
