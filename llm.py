@@ -99,9 +99,20 @@ def _inject_spv_filter_if_needed(user_message: str, sql: str) -> str:
     # Always bracket to be safe with spaces/casing
     bracketed = f"[{label}]"
     base = (sql or "").strip().rstrip(";")
+    # If the inner query ends with ORDER BY, move it to the outer query
+    order_clause = ""
+    low = base.lower()
+    idx = low.rfind(" order by ")
+    if idx != -1:
+        # Ensure ORDER BY is at the tail (no trailing ) after it)
+        order_clause = base[idx + len(" order by "):].strip()
+        # Remove the trailing ORDER BY segment from inner query
+        base = base[:idx].rstrip()
     wrapped = (
         "SELECT * FROM (" + base + ") AS _q WHERE UPPER(CAST(_q." + bracketed + " AS NVARCHAR(128))) = '" + safe_spv + "'"
     )
+    if order_clause:
+        wrapped += " ORDER BY " + order_clause
     return wrapped
 
 CONNECTION_STRING = (
