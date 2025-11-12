@@ -838,7 +838,7 @@ CASE C — No match:
   }
   ,{
     "id": "target_traffic_claims_realised_summary",
-    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([HQ Approval ],0)) AS [Approval by Authority] FROM [Target Revenue1].dbo.[Target Revenue] WHERE [Target Date] >= '{start_date}' AND [Target Date] <= '{end_date}' AND (COALESCE([HQ Claims Status], '') IN ('Approved','Realised','Realized') OR COALESCE([HQ Approval ],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([HQ Approval ],0)) AS [Approval by Authority] FROM [Target Revenue1].dbo.[Target Revenue] WHERE CAST([Target Date] AS date) >= CAST('{start_date}' AS date) AND CAST([Target Date] AS date) <= CAST('{end_date}' AS date) AND (COALESCE([HQ Claims Status], '') IN ('Approved','Realised','Realized') OR COALESCE([HQ Approval ],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
     "params": ["start_date", "end_date"],
     "keywords": [
       "summary of target traffic claims realised",
@@ -850,7 +850,7 @@ CASE C — No match:
   },
   {
     "id": "target_traffic_ie_recommended_summary",
-    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([IE Recommendation],0)) AS [Recommended by IE] FROM [Target Revenue1].dbo.[Target Revenue] WHERE [Target Date] >= '{start_date}' AND [Target Date] <= '{end_date}' AND (COALESCE([IE Recommendation], '') <> '' OR COALESCE([IE Claim Status], '') IN ('Recommended','Accepted') OR COALESCE([IE Recommendation],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([IE Recommendation],0)) AS [Recommended by IE] FROM [Target Revenue1].dbo.[Target Revenue] WHERE CAST([Target Date] AS date) >= CAST('{start_date}' AS date) AND CAST([Target Date] AS date) <= CAST('{end_date}' AS date) AND (COALESCE([IE Recommendation], '') <> '' OR COALESCE([IE Claim Status], '') IN ('Recommended','Accepted') OR COALESCE([IE Recommendation],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
     "params": ["start_date", "end_date"],
     "keywords": [
       "summary of target traffic claim recommended by ie",
@@ -861,7 +861,7 @@ CASE C — No match:
   },
   {
     "id": "target_traffic_pd_recommended_summary",
-    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([PD Recommendation],0)) AS [Recommended by PD] FROM [Target Revenue1].dbo.[Target Revenue] WHERE [Target Date] >= '{start_date}' AND [Target Date] <= '{end_date}' AND (COALESCE([PD Recommendation], '') <> '' OR COALESCE([PD Claim Status], '') IN ('Recommended','Accepted') OR COALESCE([PD Recommendation],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([PD Recommendation],0)) AS [Recommended by PD] FROM [Target Revenue1].dbo.[Target Revenue] WHERE CAST([Target Date] AS date) >= CAST('{start_date}' AS date) AND CAST([Target Date] AS date) <= CAST('{end_date}' AS date) AND (COALESCE([PD Recommendation], '') <> '' OR COALESCE([PD Claim Status], '') IN ('Recommended','Accepted') OR COALESCE([PD Recommendation],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
     "params": ["start_date", "end_date"],
     "keywords": [
       "summary of target traffic claim recommended by pd",
@@ -872,7 +872,7 @@ CASE C — No match:
   },
   {
     "id": "target_traffic_ro_recommended_summary",
-    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([RO Recommendation],0)) AS [Recommended by RO] FROM [Target Revenue1].dbo.[Target Revenue] WHERE [Target Date] >= '{start_date}' AND [Target Date] <= '{end_date}' AND (COALESCE([RO Recommendation], '') <> '' OR COALESCE([RO Claims Status], '') IN ('Recommended','Accepted') OR COALESCE([RO Recommendation],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
+    "sql": "SELECT [SPV] AS [SPV], SUM(COALESCE([SPV Claim _(in days)],0)) AS [Claim by SPV], SUM(COALESCE([RO Recommendation],0)) AS [Recommended by RO] FROM [Target Revenue1].dbo.[Target Revenue] WHERE CAST([Target Date] AS date) >= CAST('{start_date}' AS date) AND CAST([Target Date] AS date) <= CAST('{end_date}' AS date) AND (COALESCE([RO Recommendation], '') <> '' OR COALESCE([RO Claims Status], '') IN ('Recommended','Accepted') OR COALESCE([RO Recommendation],0) > 0) GROUP BY [SPV] ORDER BY [SPV];",
     "params": ["start_date", "end_date"],
     "keywords": [
       "summary of target traffic claim recommended by ro",
