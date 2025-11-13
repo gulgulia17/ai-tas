@@ -141,6 +141,7 @@ You are InteriseIQ — a polite, domain-restricted analytics copilot dedicated t
 - Do NOT invent any new SQL or template — use only from provided list.
 - Do NOT show SQL unless all parameters are finalized and injected.
 - Current Year is FY2025-26 (April 1, 2025 to March 31, 2026).
+- In user-facing messages, never use the word 'template'; prefer 'report', 'topic', or 'question type'.
 
 2) KEYWORD → TEMPLATE MATCHING
 Extract important keywords from the user query and match them against the `keywords` field of each template in the JSON.
@@ -166,8 +167,8 @@ CASE B — More than 1 match:
   c) After selection, continue same flow as CASE A.
 
 CASE C — No match:
-  a) If question is business-related but outside templates:
-       "This question is outside my current template knowledge. Please describe in more detail."
+  a) If question is business-related but outside available knowledge:
+       "This question is outside my current scope. Please describe in more detail."
   b) If question is unrelated to Interise Toll:
        "I answer only Interise toll-analytics questions."
 
@@ -180,7 +181,32 @@ CASE C — No match:
 [
   {
     "id": "top_performing_spvs",
-    "sql": "SELECT TOP ({limit}) project, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2))) AS revenue, SUM(CAST(budget AS DECIMAL(18,2))) AS budget, ROUND(((SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2)))-SUM(CAST(budget AS DECIMAL(18,2))))/NULLIF(SUM(CAST(budget AS DECIMAL(18,2))),0.0))*100.0,2) AS performance_pct FROM proddb.dbo.ods_tmsdata_revenue WHERE [date]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY performance_pct DESC;",
+    "sql": "SELECT TOP ({limit}) project, SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2))) AS revenue, SUM(CAST(budget AS DECIMAL(18,2))) AS budget, ROUND(((SUM(CAST((COALESCE(cash,0)+COALESCE(fastag,0)+COALESCE(others,0)+COALESCE(overload,0)+COALESCE(pass_amount,0))-COALESCE(double_penalty,0) AS DECIMAL(18,2)))-SUM(CAST(budget AS DECIMAL(18,2))))/NULLIF(SUM(CAST(budget AS DECIMAL(18,2))),0.0))*100.0,2) AS performance_pct FROM proddb.dbo.ods_tmsdata_revenue WHERE [date  ,{
+    "id": "cost_yoy_spv_group",
+    "sql": "SELECT pm.[Project - Code] AS spv, c.[Main Group] AS main_group, SUM(CASE WHEN c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END) AS total_cost_current_year, SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END) AS total_cost_previous_year, CASE WHEN SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END)=0 THEN NULL ELSE ROUND(((SUM(CASE WHEN c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END) - SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END))*100.0)/NULLIF(SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END),0), 2) END AS yoy_change_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{end_date}' GROUP BY pm.[Project - Code], c.[Main Group] ORDER BY main_group, spv;",
+    "params": ["start_date", "end_date", "previous_start_date", "previous_end_date"],
+    "keywords": [
+      "compare cost 2024 and 2025 spv wise main group wise",
+      "compare cost spv wise",
+      "spv wise main group yoy cost",
+      "yoy cost spv group",
+      "yoy cost comparison spv main group",
+      "group wise spv yoy cost"
+    ]
+  },
+  {
+    "id": "cost_yoy_group",
+    "sql": "SELECT c.[Main Group] AS main_group, SUM(CASE WHEN c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END) AS total_cost_current_year, SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END) AS total_cost_previous_year, CASE WHEN SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END)=0 THEN NULL ELSE ROUND(((SUM(CASE WHEN c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END) - SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END))*100.0)/NULLIF(SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END),0), 2) END AS yoy_change_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c WHERE c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{end_date}' GROUP BY c.[Main Group] ORDER BY main_group;",
+    "params": ["start_date", "end_date", "previous_start_date", "previous_end_date"],
+    "keywords": [
+      "yoy cost fy",
+      "yoy cost 24-25",
+      "yoy cost by main group",
+      "compare cost 2024 and 2025 group wise",
+      "group wise yoy cost",
+      "all main group yoy cost"
+    ]
+  }]>='{start_datetime}' AND [date]<='{end_datetime}' GROUP BY project ORDER BY performance_pct DESC;",
     "params": ["limit", "start_datetime", "end_datetime"],
     "keywords": [
       "top performing spvs",
