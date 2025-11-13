@@ -1117,6 +1117,42 @@ def append_query_log(question: str, sql: str, session_id: Optional[int] = None) 
 
 # ---- Helpers for columns/chart (for frontend auto-render) -----------------
 
+def _prune_zero_month_columns(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    if not rows:
+        return rows
+    months = ("jan", "feb", "mar")
+    keys = set(rows[0].keys())
+    to_check: List[str] = []
+    for k in keys:
+        lk = k.lower()
+        for m in months:
+            if lk.endswith("_" + m):
+                to_check.append(k)
+                break
+    if not to_check:
+        return rows
+    drop: List[str] = []
+    for k in to_check:
+        all_zero = True
+        for r in rows:
+            v = r.get(k)
+            if v not in (None, 0, 0.0):
+                try:
+                    if float(v) != 0.0:
+                        all_zero = False
+                        break
+                except Exception:
+                    all_zero = False
+                    break
+        if all_zero:
+            drop.append(k)
+    if not drop:
+        return rows
+    pruned: List[Dict[str, Any]] = []
+    for r in rows:
+        pruned.append({kk: vv for kk, vv in r.items() if kk not in drop})
+    return pruned
+
 def _extract_years_from_text(text: Optional[str]) -> Tuple[Optional[int], Optional[int]]:
     """Extract up to two years from free text. Supports 4-digit years (e.g., 2023, 2025),
     FY ranges like FY 2023-24 or 2023-24 (treated as 2023 and 2024), and FY short like FY24.
