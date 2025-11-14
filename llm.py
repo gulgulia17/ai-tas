@@ -960,7 +960,21 @@ CASE C — No match:
       "ro recommendation force majeure"
     ]
   }
-]
+  ,{
+    "id": "cost_top_spv_by_main_group",
+    "sql": "SELECT TOP ({limit}) pm.[Project - Code] AS spv, c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost, CASE WHEN SUM(SUM(COALESCE(c.Actual,0))) OVER (PARTITION BY c.[Main Group]) = 0 THEN NULL ELSE ROUND(SUM(COALESCE(c.Actual,0)) * 100.0 / NULLIF(SUM(SUM(COALESCE(c.Actual,0))) OVER (PARTITION BY c.[Main Group]), 0), 2) END AS pct_of_group FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' AND c.[Main Group] = '{main_group}' GROUP BY pm.[Project - Code], c.[Main Group] ORDER BY actual_cost DESC;",
+    "params": ["limit", "start_date", "end_date", "main_group"],
+    "keywords": [
+      "which spv booked highest travel cost",
+      "highest travel cost spv",
+      "top spv travel cost",
+      "highest cost spv for",
+      "which spv has highest",
+      "spv with highest cost",
+      "highest main group cost spv",
+      "top spv by main group cost"
+    ]
+  }]
 
 
 5) TONE
@@ -1702,7 +1716,45 @@ def chat_with_memory(
 
       persist_messages(
           session_id,
-          [("user", user_message), ("ai", assistant_reply)],
+          [("user", user_message), ("ai", assistant_reply)  ,{
+    "id": "cost_top_spv_overall_cost",
+    "sql": "SELECT TOP ({limit}) pm.[Project - Code] AS spv, SUM(COALESCE(c.Actual,0)) AS actual_cost FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' GROUP BY pm.[Project - Code] ORDER BY actual_cost DESC;",
+    "params": ["limit", "start_date", "end_date"],
+    "keywords": [
+      "top spv total cost",
+      "highest total cost spv",
+      "which spv booked highest cost",
+      "top spv by cost",
+      "spv with highest cost"
+    ]
+  },
+  {
+    "id": "cost_top_main_groups_overall",
+    "sql": "SELECT TOP ({limit}) c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' GROUP BY c.[Main Group] ORDER BY actual_cost DESC;",
+    "params": ["limit", "start_date", "end_date"],
+    "keywords": [
+      "highest cost main group",
+      "top main group cost",
+      "which main group highest cost",
+      "top main groups by cost",
+      "most expensive main group"
+    ]
+  },
+  {
+    "id": "cost_top_main_groups_by_spv",
+    "sql": "SELECT TOP ({limit}) c.[Main Group] AS main_group, SUM(COALESCE(c.Actual,0)) AS actual_cost FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' AND c.RBUKRS = '{rbukrs}' GROUP BY c.[Main Group] ORDER BY actual_cost DESC;",
+    "params": ["limit", "start_date", "end_date", "rbukrs"],
+    "keywords": [
+      "which main group highest cost for spv",
+      "top main group cost for company code",
+      "highest cost group for spv",
+      "top group cost for rbukrs",
+      "spv main group ranking cost"
+    ]
+  }],
+      )
+      return assistant_reply
+,
       )
       return assistant_reply
 
