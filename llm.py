@@ -51,10 +51,12 @@ def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
     if not text:
         return None
     t = text.strip()
-    # Only detect when the user explicitly mentions an SPV or project
+    # Prefer explicit mentions, then allow 'for/of <token>' when token is a known SPV
     patterns = [
         r"\bspv\s*[:\-]?\s*([A-Za-z0-9_\-/]{2,20})",
         r"\bproject\s*[:\-]?\s*([A-Za-z0-9_\-/]{2,20})",
+        r"\bfor\s+([A-Za-z0-9_\-/]{2,20})",
+        r"\bof\s+([A-Za-z0-9_\-/]{2,20})",
     ]
     GENERIC_TERMS = {
         'TRAFFIC','REVENUE','BUDGET','PLAN','ACTUAL','TARGET','VARIANCE','YOY','COMPARISON','COMPARE',
@@ -77,8 +79,28 @@ def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
             continue
         if not re.search(r"[A-Za-z]", cand):
             continue
-        return _SPV_ALIAS_MAP.get(upper, upper)
-    # No explicit SPV/project mention => do not inject any SPV filter
+        normalized = _SPV_ALIAS_MAP.get(upper, upper)
+        # For generic 'for/of' patterns, accept only if token is a known SPV via project_master
+        if pat.startswith(r"\bfor") or pat.startswith(r"\bof"):
+            try:
+                mapping = _get_spv_to_company_map()
+                if normalized in mapping or normalized in _SPV_ALIAS_MAP.values():
+                    return normalized
+                else:
+                    continue
+            except Exception:
+                continue
+        return normalized
+    # Fallback: scan standalone tokens and match against project_master SPV codes
+    for tok in re.findall(r"[A-Za-z]{3,12}", t.upper()):
+        if tok in _SPV_ALIAS_MAP:
+            return _SPV_ALIAS_MAP[tok]
+        try:
+            mapping = _get_spv_to_company_map()
+            if tok in mapping:
+                return tok
+        except Exception:
+            pass
     return None
 def _sanitize_spv_literal(spv: str) -> str:
     s = (spv or "").upper()
