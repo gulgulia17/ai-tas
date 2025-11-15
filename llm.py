@@ -199,7 +199,6 @@ CASE C — No match:
     "sql": "SELECT c.[Main Group] AS main_group, SUM(CASE WHEN c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END) AS total_cost_current_year, SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END) AS total_cost_previous_year, CASE WHEN SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END)=0 THEN NULL ELSE ROUND(((SUM(CASE WHEN c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END) - SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END))*100.0)/NULLIF(SUM(CASE WHEN c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{previous_end_date}' THEN COALESCE(c.Actual,0) ELSE 0 END),0), 2) END AS yoy_change_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c WHERE c.[Date] >= '{previous_start_date}' AND c.[Date] <= '{end_date}' GROUP BY c.[Main Group] ORDER BY main_group;",
     "params": ["start_date", "end_date", "previous_start_date", "previous_end_date"],
     "keywords": [
-      "yoy cost fy",
       "yoy cost 24-25",
       "yoy cost by main group",
       "compare cost 2024 and 2025 group wise",
@@ -257,7 +256,11 @@ CASE C — No match:
       "total actual vs budget for each main group",
       "main group budget vs actual",
       "groupwise budget vs actual in",
-      "operations cost by main group"
+      "operations cost by main group",
+      "fy cost by main group",
+      "fiscal year cost by main group",
+      "cost fy 24-25",
+      "fy cost group wise"
     ]
   },
   {
@@ -1186,6 +1189,16 @@ def _extract_years_from_text(text: Optional[str]) -> Tuple[Optional[int], Option
     return (uniq[-2], uniq[-1])
 
 
+def _fy_start_years(prev_year: Optional[int], curr_year: Optional[int]) -> Tuple[Optional[int], Optional[int]]:
+    """Normalize (previous, current) to represent Fiscal Year start years.
+    If both years are present and consecutive (e.g., 2025 and 2026), treat the
+    smaller as the FY start for the current period and previous as (start-1).
+    """
+    if prev_year and curr_year:
+        lo, hi = (prev_year, curr_year) if prev_year <= curr_year else (curr_year, prev_year)
+        if hi - lo == 1:
+            return (lo - 1, lo)
+    return (prev_year, curr_year)
 def _build_column_definitions(
     keys: List[str], *, current_year: Optional[int] = None, previous_year: Optional[int] = None
 ) -> List[Dict[str, str]]:
@@ -1452,8 +1465,10 @@ def chat_with_memory_by_session_id(
                             return {"status": "error", "message": f"Query failed: {exc}\nSQL:\n{sql_query}"}
                         prev_txt, curr_txt = _extract_years_from_text(user_message)
                         prev_row, curr_row = _infer_years_from_rows(rows)
-                        prev_year = prev_row or prev_txt
-                        curr_year = curr_row or curr_txt
+                        # Prefer explicit text; fallback to inferred
+                        prev_year, curr_year = (prev_txt or prev_row, curr_txt or curr_row)
+                        # Normalize to FY start-year labels for display
+                        prev_year, curr_year = _fy_start_years(prev_year, curr_year)
                         columns = _build_column_definitions(
                             list(rows[0].keys()),
                             previous_year=prev_year,
@@ -1506,8 +1521,10 @@ def chat_with_memory_by_session_id(
                 #new code same code
             prev_txt, curr_txt = _extract_years_from_text(user_message)
             prev_row, curr_row = _infer_years_from_rows(rows)
-            prev_year = prev_row or prev_txt
-            curr_year = curr_row or curr_txt
+            # Prefer explicit text; fallback to inferred
+            prev_year, curr_year = (prev_txt or prev_row, curr_txt or curr_row)
+            # Normalize to FY start-year labels for display
+            prev_year, curr_year = _fy_start_years(prev_year, curr_year)
             columns = _build_column_definitions(
                 list(rows[0].keys()),
                 previous_year=prev_year,
