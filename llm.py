@@ -327,6 +327,54 @@ def _coerce_cop_dimension(sql: str, desired: Optional[str]) -> str:
     elif desired == "main":
         s = _re.sub(r"(?i)(\b[A-Za-z0-9_]+\.)?\[\s*Sub\s+Group\s*\](\s*=\s*)", r"\1[Main Group]\2", s)
     return s
+
+def _detect_group_term(text: Optional[str]) -> Optional[str]:
+    if not text:
+        return None
+    t = text.strip()
+    import re as _re
+    # 1) Quoted phrase
+    m = _re.search(r"['\"]([^'\"]{2,60})['\"]", t)
+    if m:
+        return m.group(1).strip()
+    # 2) after 'for '
+    m = _re.search(r"\bfor\s+([A-Za-z][A-Za-z &/\-]{2,60})", t, flags=_re.IGNORECASE)
+    if m:
+        return m.group(1).strip()
+    # 3) Phrase ending with common group words
+    m = _re.search(r"\b([A-Za-z][A-Za-z &/\-]{1,40}(?:Expenses|Expense|Fees|Cost|Costs))\b", t, flags=_re.IGNORECASE)
+    if m:
+        return m.group(1).strip()
+    return None
+
+def _inject_cop_group_value_filter(user_message: str, sql: str) -> str:
+    """If COP and a specific group term is detected, filter on the appropriate dimension.
+    Uses outer wrapper with COALESCE over alias and bracketed names for safety.
+    """
+    if not _is_cop_sql(sql):
+        return sql
+    desired = _classify_cop_dimension_from_text(user_message)
+    if desired not in ("main", "sub"):
+        return sql
+    term = _detect_group_term(user_message)
+    if not term:
+        return sql
+    safe = term.replace("'", "''").strip()
+    base = (sql or "").strip().rstrip(";")
+    low = base.lower()
+    order_clause = ""
+    idx = low.rfind(" order by ")
+    if idx != -1:
+        order_clause = base[idx + len(" order by "):].strip()
+        base = base[:idx].rstrip()
+    if desired == "sub":
+        expr = "UPPER(COALESCE(_q.sub_group, _q.[Sub Group]))"
+    else:
+        expr = "UPPER(COALESCE(_q.main_group, _q.[Main Group]))"
+    wrapped = f"SELECT * FROM ({base}) AS _q WHERE {expr} = '{safe.upper()}'"
+    if order_clause:
+        wrapped += " ORDER BY " + order_clause
+    return wrapped
 CONNECTION_STRING = (
     "DRIVER={ODBC Driver 17 for SQL Server};"
     f"SERVER={os.getenv('SQL_SERVER')};"
@@ -1750,6 +1798,8 @@ def chat_with_memory_by_session_id(
                         "chart": None,
                         "sql": sql_query,
                     }
+                # If subgroup term provided (or main-group), inject value filter on the chosen dimension
+                sql_query = _inject_cop_group_value_filter(user_message, sql_query)
             # If COP + SPV found and no company code present, prompt user to provide RBUKRS
             spv_for_prompt = _should_prompt_company_code(user_message, sql_query)
             if spv_for_prompt:
@@ -1800,6 +1850,7 @@ def chat_with_memory_by_session_id(
                                     "chart": None,
                                     "sql": sql_query,
                                 }
+                            sql_query = _inject_cop_group_value_filter(user_message, sql_query)
                         spv_for_prompt = _should_prompt_company_code(user_message, sql_query)
                         if spv_for_prompt:
                             return {
