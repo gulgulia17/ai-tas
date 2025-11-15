@@ -889,6 +889,49 @@ CASE C — No match:
     ]
   },
   {
+    "id": "highest_exemption_month_per_spv",
+    "sql": "WITH monthly AS ( SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, YEAR(transaction_date_time) AS year, DATENAME(MONTH, transaction_date_time) AS month_name, MONTH(transaction_date_time) AS month_num, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, YEAR(transaction_date_time), MONTH(transaction_date_time), DATENAME(MONTH, transaction_date_time) ), calc AS ( SELECT project_name, year, month_name, month_num, CASE WHEN total_traffic=0 THEN NULL ELSE ROUND((exempt_traffic*100.0)/NULLIF(total_traffic,0),2) END AS exemption_pct FROM monthly ) SELECT project_name, year, month_name, exemption_pct FROM ( SELECT c.*, ROW_NUMBER() OVER (PARTITION BY project_name ORDER BY exemption_pct DESC) AS rn FROM calc c ) x WHERE rn=1 ORDER BY exemption_pct DESC, project_name;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "which month highest exemption",
+      "highest exemption month",
+      "month with highest exemption",
+      "which month has highest exemption",
+      "which month/year highest exemption"
+    ]
+  },
+  {
+    "id": "highest_exemption_year_per_spv",
+    "sql": "WITH yearly AS ( SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, YEAR(transaction_date_time) AS year, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, YEAR(transaction_date_time) ), calc AS ( SELECT project_name, year, CASE WHEN total_traffic=0 THEN NULL ELSE ROUND((exempt_traffic*100.0)/NULLIF(total_traffic,0),2) END AS exemption_pct FROM yearly ) SELECT project_name, year, exemption_pct FROM ( SELECT c.*, ROW_NUMBER() OVER (PARTITION BY project_name ORDER BY exemption_pct DESC) AS rn FROM calc c ) x WHERE rn=1 ORDER BY exemption_pct DESC, project_name;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "which year highest exemption",
+      "highest exemption year",
+      "year with highest exemption",
+      "which month/year highest exemption"
+    ]
+  },
+  {
+    "id": "overall_highest_exemption_month",
+    "sql": "WITH monthly AS ( SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, YEAR(transaction_date_time) AS year, DATENAME(MONTH, transaction_date_time) AS month_name, MONTH(transaction_date_time) AS month_num, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, YEAR(transaction_date_time), MONTH(transaction_date_time), DATENAME(MONTH, transaction_date_time) ), calc AS ( SELECT project_name, year, month_name, month_num, CASE WHEN total_traffic=0 THEN NULL ELSE ROUND((exempt_traffic*100.0)/NULLIF(total_traffic,0),2) END AS exemption_pct FROM monthly ) SELECT TOP (1) project_name, year, month_name, exemption_pct FROM calc ORDER BY exemption_pct DESC, project_name, year, month_num;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "overall highest exemption month",
+      "which month has the highest exemption overall",
+      "month with highest exemption overall"
+    ]
+  },
+  {
+    "id": "overall_highest_exemption_year",
+    "sql": "WITH yearly AS ( SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, YEAR(transaction_date_time) AS year, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, YEAR(transaction_date_time) ), calc AS ( SELECT project_name, year, CASE WHEN total_traffic=0 THEN NULL ELSE ROUND((exempt_traffic*100.0)/NULLIF(total_traffic,0),2) END AS exemption_pct FROM yearly ) SELECT TOP (1) project_name, year, exemption_pct FROM calc ORDER BY exemption_pct DESC, project_name, year;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "overall highest exemption year",
+      "which year has the highest exemption overall",
+      "year with highest exemption overall"
+    ]
+  },
+  {
     "id": "exemption_yoy_comparison",
     "sql": "SELECT project_name, ROUND(COALESCE(CAST(curr_total AS DECIMAL(18,2)),0),0) AS total_traffic_current_year, ROUND(COALESCE(CAST(curr_exempt AS DECIMAL(18,2)),0),0) AS exemption_traffic_current_year, ROUND(COALESCE(CAST(prev_total AS DECIMAL(18,2)),0),0) AS total_traffic_previous_year, ROUND(COALESCE(CAST(prev_exempt AS DECIMAL(18,2)),0),0) AS exemption_traffic_previous_year, COALESCE(ROUND(((curr_exempt*100.0)/NULLIF(curr_total,0))-((prev_exempt*100.0)/NULLIF(prev_total,0)),2),0) AS yoy_change_pct FROM (SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, SUM(CASE WHEN transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS curr_total, SUM(CASE WHEN transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' AND final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS curr_exempt, SUM(CASE WHEN transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{previous_end_datetime}' THEN COALESCE(traffic_count,0) ELSE 0 END) AS prev_total, SUM(CASE WHEN transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{previous_end_datetime}' AND final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS prev_exempt FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{previous_start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END) AS aggregates ORDER BY yoy_change_pct DESC;",
     "params": [
