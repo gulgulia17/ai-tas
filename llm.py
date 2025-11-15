@@ -114,17 +114,54 @@ def _inject_spv_filter_if_needed(user_message: str, sql: str) -> str:
     label = _find_entity_label_in_select(sql or "")
     if not label:
         return sql
-    # Always bracket to be safe with spaces/casing
     bracketed = f"[{label}]"
-    base = (sql or "").strip().rstrip(";")
-    # If the inner query ends with ORDER BY, move it to the outer query
+    text = (sql or "").strip().rstrip(";")
+    # Special handling for CTEs: if the SQL starts with WITH, wrap only the trailing SELECT
+    if text[:4].upper() == "WITH":
+        # Try to locate the main SELECT after the CTE list by tracking parentheses depth
+        s = text
+        depth = 0
+        pos = 4  # start just after WITH
+        sel_idx = -1
+        import re as _re
+        while pos < len(s):
+            ch = s[pos]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                if depth > 0:
+                    depth -= 1
+            # Look for SELECT token at depth 0
+            if depth == 0:
+                m = _re.match(r"\s*SELECT\b", s[pos:], flags=_re.IGNORECASE)
+                if m:
+                    sel_idx = pos + m.start()
+                    break
+            pos += 1
+        if sel_idx != -1:
+            cte_part = s[:sel_idx]
+            select_part = s[sel_idx:]
+            # Hoist ORDER BY from select_part
+            low = select_part.lower()
+            idx = low.rfind(" order by ")
+            order_clause = ""
+            if idx != -1:
+                order_clause = select_part[idx + len(" order by "):].strip()
+                select_part = select_part[:idx].rstrip()
+            wrapped_select = (
+                "SELECT * FROM (" + select_part + ") AS _q WHERE UPPER(CAST(_q." + bracketed + " AS NVARCHAR(128))) = '" + safe_spv + "'"
+            )
+            if order_clause:
+                wrapped_select += " ORDER BY " + order_clause
+            return cte_part + wrapped_select
+        # If we couldn't reliably split, fall back to original behavior below
+    # Non-CTE or fallback path: wrap the whole statement
+    base = text
     order_clause = ""
     low = base.lower()
     idx = low.rfind(" order by ")
     if idx != -1:
-        # Ensure ORDER BY is at the tail (no trailing ) after it)
         order_clause = base[idx + len(" order by "):].strip()
-        # Remove the trailing ORDER BY segment from inner query
         base = base[:idx].rstrip()
     wrapped = (
         "SELECT * FROM (" + base + ") AS _q WHERE UPPER(CAST(_q." + bracketed + " AS NVARCHAR(128))) = '" + safe_spv + "'"
