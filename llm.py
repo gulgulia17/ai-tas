@@ -297,6 +297,30 @@ def _sql_mentions_dimension(sql: Optional[str]) -> Optional[str]:
     if "[MAIN GROUP]" in up or " MAIN GROUP" in up:
         return "main"
     return None
+
+def _coerce_cop_dimension(sql: str, desired: Optional[str]) -> str:
+    """If COP SQL's grouping uses the opposite dimension than requested, rewrite it.
+    - desired: 'sub' or 'main'.
+    This performs safe textual replacements for [Main Group]/[Sub Group] and alias names main_group/sub_group
+    in SELECT/GROUP BY/ORDER BY clauses.
+    """
+    if not sql or desired not in ("sub", "main"):
+        return sql
+    import re as _re
+    up = sql.upper()
+    has_main = ("[MAIN GROUP]" in up) or (" MAIN_GROUP" in up)
+    has_sub = ("[SUB GROUP]" in up) or (" SUB_GROUP" in up)
+    s = sql
+    if desired == "sub" and has_main and not has_sub:
+        # Replace field reference and aliases
+        s = _re.sub(r"\[\s*Main\s+Group\s*\]", "[Sub Group]", s, flags=_re.IGNORECASE)
+        s = _re.sub(r"\bAS\s+main_group\b", "AS sub_group", s, flags=_re.IGNORECASE)
+        s = _re.sub(r"\bmain_group\b", "sub_group", s)
+    elif desired == "main" and has_sub and not has_main:
+        s = _re.sub(r"\[\s*Sub\s+Group\s*\]", "[Main Group]", s, flags=_re.IGNORECASE)
+        s = _re.sub(r"\bAS\s+sub_group\b", "AS main_group", s, flags=_re.IGNORECASE)
+        s = _re.sub(r"\bsub_group\b", "main_group", s)
+    return s
 CONNECTION_STRING = (
     "DRIVER={ODBC Driver 17 for SQL Server};"
     f"SERVER={os.getenv('SQL_SERVER')};"
@@ -1704,10 +1728,13 @@ def chat_with_memory_by_session_id(
             function_args = {}
         if function_name == "execute_query" and "sql_query" in function_args:
             sql_query = function_args["sql_query"]
-            # If COP and dimension unclear, ask user to choose main group vs sub group
+            # If COP: enforce requested dimension when identifiable; otherwise prompt if unclear
             if _is_cop_sql(sql_query):
                 desired_dim = _classify_cop_dimension_from_text(user_message)
-                if desired_dim is None and _sql_mentions_dimension(sql_query) is None:
+                current_dim = _sql_mentions_dimension(sql_query)
+                if desired_dim in ("main", "sub"):
+                    sql_query = _coerce_cop_dimension(sql_query, desired_dim)
+                elif current_dim is None:
                     return {
                         "status": "ok",
                         "mode": "chat",
@@ -1754,7 +1781,10 @@ def chat_with_memory_by_session_id(
                         sql_query = function_args["sql_query"]
                         if _is_cop_sql(sql_query):
                             desired_dim = _classify_cop_dimension_from_text(user_message)
-                            if desired_dim is None and _sql_mentions_dimension(sql_query) is None:
+                            current_dim = _sql_mentions_dimension(sql_query)
+                            if desired_dim in ("main", "sub"):
+                                sql_query = _coerce_cop_dimension(sql_query, desired_dim)
+                            elif current_dim is None:
                                 return {
                                     "status": "ok",
                                     "mode": "chat",
