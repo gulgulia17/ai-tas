@@ -513,7 +513,7 @@ CASE C — No match:
 
   {
     "id": "cos_amount_received_vs_paid_vendor",
-    "sql": "SELECT [SPV Name] AS spv, SUM(COALESCE([Amount received from Authority],0)) AS amount_received_from_authority, SUM(COALESCE([Amount Paid to vendor],0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name] ORDER BY spv;",
+    "sql": "SELECT [SPV Name] AS spv, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Amount received from Authority]),0)) AS amount_received_from_authority, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Amount Paid to vendor]),0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name] ORDER BY spv;",
     "params": [],
     "keywords": [
       "amount received vs amount paid to vendor",
@@ -523,7 +523,7 @@ CASE C — No match:
   },
   {
     "id": "cos_amount_pending_from_authority",
-    "sql": "SELECT [SPV Name] AS spv, SUM(COALESCE([Invoice Raised to Authority],0)) AS invoice_raised_to_authority, SUM(COALESCE([Amount received from Authority],0)) AS amount_received_from_authority, SUM(COALESCE([Amount receivable from Authority],0)) AS pending_from_authority FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name] ORDER BY spv;",
+    "sql": "SELECT [SPV Name] AS spv, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Invoice Raised to Authority]),0)) AS invoice_raised_to_authority, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Amount received from Authority]),0)) AS amount_received_from_authority, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Amount receivable from Authority]),0)) AS pending_from_authority FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name] ORDER BY spv;",
     "params": [],
     "keywords": [
       "amount pending from authority",
@@ -533,7 +533,7 @@ CASE C — No match:
   },
   {
     "id": "cos_details_po_issued",
-    "sql": "SELECT [SPV Name] AS spv, SUM(COALESCE([Approved COS Value],0)) AS approved_cos_value, SUM(COALESCE([PO Value],0)) AS po_value FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name] ORDER BY spv;",
+    "sql": "SELECT [SPV Name] AS spv, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Approved COS Value]),0)) AS approved_cos_value, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[PO Value]),0)) AS po_value FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name] ORDER BY spv;",
     "params": [],
     "keywords": [
       "details of po issued",
@@ -543,7 +543,7 @@ CASE C — No match:
   },
   {
     "id": "cos_details_pending_po",
-    "sql": "SELECT [SPV Name] AS spv, SUM(COALESCE([Approved COS Value],0)) AS approved_cos_value, SUM(COALESCE([PO Value],0)) AS po_value, SUM(COALESCE([PO Yet to be issued],0)) AS pending_pos FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name] ORDER BY spv;",
+    "sql": "SELECT [SPV Name] AS spv, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Approved COS Value]),0)) AS approved_cos_value, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[PO Value]),0)) AS po_value, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[PO Yet to be issued]),0)) AS pending_pos FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name] ORDER BY spv;",
     "params": [],
     "keywords": [
       "details of pending po",
@@ -553,7 +553,7 @@ CASE C — No match:
   },
   {
     "id": "cos_details_equipment",
-    "sql": "SELECT [SPV Name] AS spv, SUM(COALESCE([Approved COS Value],0)) AS cos_order, SUM(COALESCE([Invoice Raised to Authority],0)) AS invoice_raised, SUM(COALESCE([Amount received from Authority],0)) AS amount_received, SUM(COALESCE([PO Value],0)) AS po_value, SUM(COALESCE([Amount Paid to vendor],0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name] ORDER BY spv;",
+    "sql": "SELECT [SPV Name] AS spv, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Approved COS Value]),0)) AS cos_order, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Invoice Raised to Authority]),0)) AS invoice_raised, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Amount received from Authority]),0)) AS amount_received, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[PO Value]),0)) AS po_value, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Amount Paid to vendor]),0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name] ORDER BY spv;",
     "params": [],
     "keywords": [
       "details of equipment cos",
@@ -563,7 +563,7 @@ CASE C — No match:
   },
   {
     "id": "cos_summary_spv_wise",
-    "sql": "SELECT [SPV Name] AS spv, [Department] AS department, SUM(COALESCE([Approved COS Value],0)) AS cos_order, SUM(COALESCE([Invoice Raised to Authority],0)) AS invoice_raised, SUM(COALESCE([Amount received from Authority],0)) AS amount_received, SUM(COALESCE([PO Value],0)) AS po_issued, SUM(COALESCE([Amount Paid to vendor],0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name], [Department] ORDER BY spv, department;",
+    "sql": "SELECT [SPV Name] AS spv, [Department] AS department, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Approved COS Value]),0)) AS cos_order, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Invoice Raised to Authority]),0)) AS invoice_raised, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Amount received from Authority]),0)) AS amount_received, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[PO Value]),0)) AS po_issued, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Amount Paid to vendor]),0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [SPV Name], [Department] ORDER BY spv, department;",
     "params": [],
     "keywords": [
       "summary of spv wise cos",
@@ -573,7 +573,7 @@ CASE C — No match:
   },
   {
     "id": "cos_summary_department_wise",
-    "sql": "SELECT [Department] AS department, SUM(COALESCE([Approved COS Value],0)) AS cos_order, SUM(COALESCE([Invoice Raised to Authority],0)) AS invoice_raised, SUM(COALESCE([Amount received from Authority],0)) AS amount_received, SUM(COALESCE([PO Value],0)) AS po_issued, SUM(COALESCE([Amount Paid to vendor],0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [Department] ORDER BY department;",
+    "sql": "SELECT [Department] AS department, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Approved COS Value]),0)) AS cos_order, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Invoice Raised to Authority]),0)) AS invoice_raised, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Amount received from Authority]),0)) AS amount_received, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[PO Value]),0)) AS po_issued, SUM(COALESCE(TRY_CONVERT(DECIMAL(18,2),[Amount Paid to vendor]),0)) AS amount_paid_to_vendor FROM sap_prod.dbo.[COS Data] GROUP BY [Department] ORDER BY department;",
     "params": [],
     "keywords": [
       "summary of department wise cos",
