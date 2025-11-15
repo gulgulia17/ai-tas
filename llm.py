@@ -59,7 +59,7 @@ def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
     GENERIC_TERMS = {
         'TRAFFIC','REVENUE','BUDGET','PLAN','ACTUAL','TARGET','VARIANCE','YOY','COMPARISON','COMPARE',
         'CLAIMS','CLAIM','EXEMPTION','COST','EXPENSE','EXPENSES','DATA','REPORT','SUMMARY',
-        'YES','NO','OK','OKAY','PLEASE','THANKS','THANK','HELLO','HI','FOR','OF',
+        'YES','NO','OK','OKAY','PLEASE','THANKS','THANK','HELLO','HI','FOR','OF','HAVE','WHICH','INCREASING','TREND',
         'JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'
     }
     for pat in patterns:
@@ -111,10 +111,10 @@ def _inject_spv_filter_if_needed(user_message: str, sql: str) -> str:
     safe_spv = _sanitize_spv_literal(spv)
     if not safe_spv:
         return sql
-    label = _find_entity_label_in_select(sql or "")
-    if not label:
-        return sql
-    bracketed = f"[{label}]"
+    # Build a robust entity expression that works across templates
+    entity_expr = (
+        "UPPER(CAST(COALESCE(_q.[SPV], _q.[Project], _q.[Project_Name], _q.spv, _q.project, _q.project_name) AS NVARCHAR(128)))"
+    )
     text = (sql or "").strip().rstrip(";")
     # Special handling for CTEs: if the SQL starts with WITH, wrap only the trailing SELECT
     if text[:4].upper() == "WITH":
@@ -154,7 +154,7 @@ def _inject_spv_filter_if_needed(user_message: str, sql: str) -> str:
                     pass
                 select_part = select_part[:idx].rstrip()
             wrapped_select = (
-                "SELECT * FROM (" + select_part + ") AS _q WHERE UPPER(CAST(_q." + bracketed + " AS NVARCHAR(128))) = '" + safe_spv + "'"
+                "SELECT * FROM (" + select_part + ") AS _q WHERE " + entity_expr + " = '" + safe_spv + "'"
             )
             if order_clause:
                 wrapped_select += " ORDER BY " + order_clause
@@ -174,7 +174,7 @@ def _inject_spv_filter_if_needed(user_message: str, sql: str) -> str:
             pass
         base = base[:idx].rstrip()
     wrapped = (
-        "SELECT * FROM (" + base + ") AS _q WHERE UPPER(CAST(_q." + bracketed + " AS NVARCHAR(128))) = '" + safe_spv + "'"
+        "SELECT * FROM (" + base + ") AS _q WHERE " + entity_expr + " = '" + safe_spv + "'"
     )
     if order_clause:
         wrapped += " ORDER BY " + order_clause
