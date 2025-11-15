@@ -124,6 +124,70 @@ def _inject_spv_filter_if_needed(user_message: str, sql: str) -> str:
         wrapped += " ORDER BY " + order_clause
     return wrapped
 
+def _is_cop_sql(sql: Optional[str]) -> bool:
+    if not sql:
+        return False
+    up = sql.upper()
+    return (
+        "COP_WSL_BUDGET_UNI" in up
+        or "COS DATA" in up
+        or "COST OF OPERATIONS" in up
+    )
+
+_SPV_TO_COMPANY_CACHE: Optional[Dict[str, str]] = None
+
+def _get_spv_to_company_map() -> Dict[str, str]:
+    global _SPV_TO_COMPANY_CACHE
+    if _SPV_TO_COMPANY_CACHE is not None:
+        return _SPV_TO_COMPANY_CACHE
+    mapping: Dict[str, str] = {}
+    try:
+        with get_mssql_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT [Project - Code], [SAP company codes] FROM proddb.dbo.project_master"
+            )
+            for row in cur.fetchall():
+                spv = str(row[0]).upper().strip() if row[0] is not None else None
+                code = str(row[1]).upper().strip() if row[1] is not None else None
+                if spv and code:
+                    mapping[spv] = code
+    except Exception:
+        mapping = {}
+    _SPV_TO_COMPANY_CACHE = mapping
+    return mapping
+
+def _lookup_company_code_for_spv(spv: str) -> Optional[str]:
+    spv_u = (spv or "").upper()
+    spv_u = _SPV_ALIAS_MAP.get(spv_u, spv_u)
+    mapping = _get_spv_to_company_map()
+    return mapping.get(spv_u)
+
+def _inject_cop_company_filter(user_message: str, sql: str) -> str:
+    """For COP queries, if the user asked for a specific SPV, add c.RBUKRS filter.
+    This keeps results correct even for templates without an SPV column.
+    """
+    if not _is_cop_sql(sql):
+        return sql
+    spv = _detect_spv_from_text(user_message or "")
+    if not spv:
+        return sql
+    code = _lookup_company_code_for_spv(spv)
+    if not code:
+        return sql
+    base = (sql or "").strip().rstrip(";")
+    import re as _re
+    def _repl(m: "_re.Match") -> str:
+        return m.group(0) + f" c.RBUKRS = '{code}' AND "
+    new_sql = _re.sub(r"(?i)\bWHERE\b\s*", _repl, base, count=1)
+    return new_sql
+
+def _apply_entity_filters(user_message: str, sql: str) -> str:
+    """Apply COP company-code filter if applicable; otherwise fall back to SPV wrapper."""
+    after_cop = _inject_cop_company_filter(user_message, sql)
+    if after_cop != sql:
+        return after_cop
+    return _inject_spv_filter_if_needed(user_message, sql)
 CONNECTION_STRING = (
     "DRIVER={ODBC Driver 17 for SQL Server};"
     f"SERVER={os.getenv('SQL_SERVER')};"
@@ -192,6 +256,19 @@ CASE C — No match:
       "yoy cost spv group",
       "yoy cost comparison spv main group",
       "group wise spv yoy cost"
+    ]
+  },
+  {
+    "id": "cost_plan_vs_actual_by_spv_period",
+    "sql": "SELECT pm.[Project - Code] AS spv, SUM(COALESCE(c.Actual,0)) AS actual_cost, SUM(COALESCE(c.Budget,0)) AS planned_cost, SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)) AS variance_amount, CASE WHEN SUM(COALESCE(c.Budget,0))=0 THEN NULL ELSE ROUND((SUM(COALESCE(c.Actual,0)) - SUM(COALESCE(c.Budget,0)))*100.0/NULLIF(SUM(COALESCE(c.Budget,0)),0),2) END AS variance_pct FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' GROUP BY pm.[Project - Code] ORDER BY spv;",
+    "params": ["start_date", "end_date"],
+    "keywords": [
+      "plan vs actual cost for",
+      "total cost plan vs actual",
+      "cost plan versus actual",
+      "plan v/s actual cost",
+      "plan vs actual for spv",
+      "plan vs actual for project"
     ]
   },
   {
@@ -1431,7 +1508,7 @@ def chat_with_memory_by_session_id(
             function_args = {}
         if function_name == "execute_query" and "sql_query" in function_args:
             sql_query = function_args["sql_query"]
-            sql_query = _inject_spv_filter_if_needed(user_message, sql_query)
+            sql_query = _apply_entity_filters(user_message, sql_query)
             try:
                 rows = execute_query(sql_query)
                 rows = _convert_rows_currency_to_crore(rows)
@@ -1454,7 +1531,7 @@ def chat_with_memory_by_session_id(
                         function_args = {}
                     if function_name == "execute_query" and "sql_query" in function_args:
                         sql_query = function_args["sql_query"]
-                        sql_query = _inject_spv_filter_if_needed(user_message, sql_query)
+                        sql_query = _apply_entity_filters(user_message, sql_query)
                         try:
                             rows = execute_query(sql_query)
                             rows = _convert_rows_currency_to_crore(rows)
