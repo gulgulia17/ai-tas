@@ -1468,8 +1468,10 @@ def chat_with_memory_by_session_id(
                         prev_row, curr_row = _infer_years_from_rows(rows)
                         # Prefer explicit text; fallback to inferred
                         prev_year, curr_year = (prev_txt or prev_row, curr_txt or curr_row)
-                        # Normalize to FY start-year labels for display
+                        # Normalize and ensure ordering so current is the larger year
                         prev_year, curr_year = _fy_start_years(prev_year, curr_year)
+                        if prev_year and curr_year and prev_year > curr_year:
+                            prev_year, curr_year = curr_year, prev_year
                         columns = _build_column_definitions(
                             list(rows[0].keys()),
                             previous_year=prev_year,
@@ -1524,8 +1526,10 @@ def chat_with_memory_by_session_id(
             prev_row, curr_row = _infer_years_from_rows(rows)
             # Prefer explicit text; fallback to inferred
             prev_year, curr_year = (prev_txt or prev_row, curr_txt or curr_row)
-            # Normalize to FY start-year labels for display
+            # Normalize and ensure ordering so current is the larger year
             prev_year, curr_year = _fy_start_years(prev_year, curr_year)
+            if prev_year and curr_year and prev_year > curr_year:
+                prev_year, curr_year = curr_year, prev_year
             columns = _build_column_definitions(
                 list(rows[0].keys()),
                 previous_year=prev_year,
