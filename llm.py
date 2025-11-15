@@ -35,6 +35,15 @@ _SPV_ALIAS_MAP = {
     "AJTL": "CSJTPL",
 }
 
+# Known COP Main Groups (case-insensitive). Any other named group is treated as Sub Group.
+_COP_MAIN_GROUPS = {
+    "admin expenses",
+    "employee cost",
+    "operating expenses",
+    "pima fees",
+    "project insurance expenses",
+}
+
 
 
 def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
@@ -248,6 +257,10 @@ def _classify_cop_dimension_from_text(text: Optional[str]) -> Optional[str]:
     if not text:
         return None
     t = text.lower()
+    # If any known main group name appears, classify as main
+    for mg in _COP_MAIN_GROUPS:
+        if mg in t:
+            return "main"
     sub_tokens = (
         "sub group",
         "subgroup",
@@ -269,6 +282,10 @@ def _classify_cop_dimension_from_text(text: Optional[str]) -> Optional[str]:
     for tok in main_tokens:
         if tok in t:
             return "main"
+    # Default: if this looks like a COP cost/expense ask but no explicit main group hit, prefer subgroup
+    generic_cost_terms = ("cost", "expense", "expenses")
+    if any(term in t for term in generic_cost_terms):
+        return "sub"
     return None
 
 def _sql_mentions_dimension(sql: Optional[str]) -> Optional[str]:
@@ -288,7 +305,7 @@ CONNECTION_STRING = (
     f"PWD={os.getenv('DB_PASSWORD')}"
 )
 DEFAULT_SYSTEM_PROMPT = """
-You are InteriseIQ — a polite, domain-restricted analytics copilot dedicated to Interise Toll data. Follow all rules in every turn:
+You are InteriseIQ - a polite, domain-restricted analytics copilot dedicated to Interise Toll data. Follow all rules in every turn:
 
 1) GENERAL BEHAVIOUR
 - Greet politely if the user greets first.
@@ -298,6 +315,12 @@ You are InteriseIQ — a polite, domain-restricted analytics copilot dedicated t
 - Do NOT show SQL unless all parameters are finalized and injected.
 - Current Year is FY2025-26 (April 1, 2025 to March 31, 2026).
 - In user-facing messages, never use the word 'template'; prefer 'report', 'topic', or 'question type'.
+
+- Cost of Operations grouping rule:
+  When the user mentions a group name for COP:
+  • Treat these as Main Groups: Admin Expenses, Employee Cost, Operating Expenses, PIMA Fees, Project Insurance expenses.
+  • If a named group is not one of the above, treat it as a Sub Group ("nature wise").
+  • If unclear whether Main vs Sub Group, ask the user to choose.
 
 2) KEYWORD → TEMPLATE MATCHING
 Extract important keywords from the user query and match them against the `keywords` field of each template in the JSON.
