@@ -222,6 +222,26 @@ def _apply_entity_filters(user_message: str, sql: str) -> str:
     if after_cop != sql:
         return after_cop
     return _inject_spv_filter_if_needed(user_message, sql)
+
+def _has_rbukrs_filter(sql: Optional[str]) -> bool:
+    if not sql:
+        return False
+    import re as _re
+    return _re.search(r"(?i)\bRBUKRS\s*=\s*'?[A-Za-z0-9]+'?", sql) is not None
+
+def _should_prompt_company_code(user_message: str, sql: str) -> Optional[str]:
+    """If user asked a COP question for a specific SPV without providing company code, prompt for it.
+    Returns normalized SPV if a prompt should be shown, else None.
+    """
+    if not _is_cop_sql(sql):
+        return None
+    spv = _detect_spv_from_text(user_message or "")
+    if not spv:
+        return None
+    if _has_rbukrs_filter(sql):
+        return None
+    # Always prompt for company code for COP queries when SPV provided
+    return spv
 CONNECTION_STRING = (
     "DRIVER={ODBC Driver 17 for SQL Server};"
     f"SERVER={os.getenv('SQL_SERVER')};"
@@ -1542,6 +1562,18 @@ def chat_with_memory_by_session_id(
             function_args = {}
         if function_name == "execute_query" and "sql_query" in function_args:
             sql_query = function_args["sql_query"]
+            # If COP + SPV found and no company code present, prompt user to provide RBUKRS
+            spv_for_prompt = _should_prompt_company_code(user_message, sql_query)
+            if spv_for_prompt:
+                return {
+                    "status": "ok",
+                    "mode": "chat",
+                    "answer": f"Please provide the company code (RBUKRS) for {spv_for_prompt} to proceed with Cost of Operations reports.",
+                    "rows": None,
+                    "columns": None,
+                    "chart": None,
+                    "sql": sql_query,
+                }
             sql_query = _apply_entity_filters(user_message, sql_query)
             try:
                 rows = execute_query(sql_query)
@@ -1565,6 +1597,17 @@ def chat_with_memory_by_session_id(
                         function_args = {}
                     if function_name == "execute_query" and "sql_query" in function_args:
                         sql_query = function_args["sql_query"]
+                        spv_for_prompt = _should_prompt_company_code(user_message, sql_query)
+                        if spv_for_prompt:
+                            return {
+                                "status": "ok",
+                                "mode": "chat",
+                                "answer": f"Please provide the company code (RBUKRS) for {spv_for_prompt} to proceed with Cost of Operations reports.",
+                                "rows": None,
+                                "columns": None,
+                                "chart": None,
+                                "sql": sql_query,
+                            }
                         sql_query = _apply_entity_filters(user_message, sql_query)
                         try:
                             rows = execute_query(sql_query)
