@@ -912,6 +912,17 @@ CASE C — No match:
     ]
   },
   {
+    "id": "exemption_increasing_trend_spvs",
+    "sql": "WITH monthly AS ( SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, MONTH(transaction_date_time) AS month_num, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, MONTH(transaction_date_time) ), pct AS ( SELECT project_name, month_num, CASE WHEN total_traffic=0 THEN NULL ELSE ROUND((exempt_traffic*100.0)/NULLIF(total_traffic,0),2) END AS exemption_pct FROM monthly ), ranked AS ( SELECT project_name, month_num, exemption_pct, FIRST_VALUE(exemption_pct) OVER (PARTITION BY project_name ORDER BY month_num ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS first_pct, LAST_VALUE(exemption_pct) OVER (PARTITION BY project_name ORDER BY month_num ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS last_pct FROM pct ) SELECT p.project_name, ROUND(MAX(CASE WHEN month_num=1 THEN exemption_pct END),2) AS exemption_pct_jan, ROUND(MAX(CASE WHEN month_num=2 THEN exemption_pct END),2) AS exemption_pct_feb, ROUND(MAX(CASE WHEN month_num=3 THEN exemption_pct END),2) AS exemption_pct_mar, ROUND(MAX(CASE WHEN month_num=4 THEN exemption_pct END),2) AS exemption_pct_apr, ROUND(MAX(CASE WHEN month_num=5 THEN exemption_pct END),2) AS exemption_pct_may, ROUND(MAX(CASE WHEN month_num=6 THEN exemption_pct END),2) AS exemption_pct_jun, ROUND(MAX(CASE WHEN month_num=7 THEN exemption_pct END),2) AS exemption_pct_jul, ROUND(MAX(CASE WHEN month_num=8 THEN exemption_pct END),2) AS exemption_pct_aug, ROUND(MAX(CASE WHEN month_num=9 THEN exemption_pct END),2) AS exemption_pct_sep, ROUND(MAX(CASE WHEN month_num=10 THEN exemption_pct END),2) AS exemption_pct_oct, ROUND(MAX(CASE WHEN month_num=11 THEN exemption_pct END),2) AS exemption_pct_nov, ROUND(MAX(CASE WHEN month_num=12 THEN exemption_pct END),2) AS exemption_pct_dec, ROUND(MAX(last_pct),2) AS last_pct, ROUND(MAX(first_pct),2) AS first_pct, ROUND(MAX(last_pct - first_pct),2) AS trend_change FROM ranked AS p GROUP BY p.project_name HAVING MAX(last_pct) IS NOT NULL AND MAX(first_pct) IS NOT NULL AND MAX(last_pct) > MAX(first_pct) ORDER BY trend_change DESC, p.project_name;",
+    "params": ["start_datetime", "end_datetime"],
+    "keywords": [
+      "increasing trend exemption",
+      "which spv have increasing trend for exemption",
+      "spv with rising exemption",
+      "increasing exemption trend"
+    ]
+  },
+  {
     "id": "overall_highest_exemption_month",
     "sql": "WITH monthly AS ( SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS project_name, YEAR(transaction_date_time) AS year, DATENAME(MONTH, transaction_date_time) AS month_name, MONTH(transaction_date_time) AS month_num, SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END) AS exempt_traffic, SUM(COALESCE(traffic_count,0)) AS total_traffic FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, YEAR(transaction_date_time), MONTH(transaction_date_time), DATENAME(MONTH, transaction_date_time) ), calc AS ( SELECT project_name, year, month_name, month_num, CASE WHEN total_traffic=0 THEN NULL ELSE ROUND((exempt_traffic*100.0)/NULLIF(total_traffic,0),2) END AS exemption_pct FROM monthly ) SELECT TOP (1) project_name, year, month_name, exemption_pct FROM calc ORDER BY exemption_pct DESC, project_name, year, month_num;",
     "params": ["start_datetime", "end_datetime"],
@@ -1765,6 +1776,15 @@ def _derive_chart_from_rows(rows: List[Dict[str, Any]]) -> Optional[Dict[str, An
     }
 
 
+def _should_suppress_chart(sql: Optional[str]) -> bool:
+    if not sql:
+        return False
+    up = sql.upper()
+    # Suppress charts for highest-exemption ranking queries
+    if "EXEMPTION_PCT" in up and ("ROW_NUMBER()" in up or "TOP (1)" in up):
+        return True
+    return False
+
 def _build_history_payload_only(
     history: Sequence[Tuple[str, str]],
     *,
@@ -1928,7 +1948,7 @@ def chat_with_memory_by_session_id(
                             previous_year=prev_year,
                             current_year=curr_year,
                         ) if rows else []
-                        chart = _derive_chart_from_rows(rows)
+                        chart = None if _should_suppress_chart(sql_query) else _derive_chart_from_rows(rows)
                         # Update chart dataset labels to include explicit years
                         if isinstance(chart, dict) and chart.get("datasets"):
                             for ds in chart.get("datasets", []):
@@ -1986,7 +2006,7 @@ def chat_with_memory_by_session_id(
                 previous_year=prev_year,
                 current_year=curr_year,
             ) if rows else []
-            chart = _derive_chart_from_rows(rows)
+            chart = None if _should_suppress_chart(sql_query) else _derive_chart_from_rows(rows)
             if isinstance(chart, dict) and chart.get("datasets"):
                 for ds in chart.get("datasets", []):
                     if isinstance(ds, dict) and isinstance(ds.get("label"), str):
