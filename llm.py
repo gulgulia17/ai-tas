@@ -147,6 +147,11 @@ def _inject_spv_filter_if_needed(user_message: str, sql: str) -> str:
             order_clause = ""
             if idx != -1:
                 order_clause = select_part[idx + len(" order by "):].strip()
+                try:
+                    import re as _re2
+                    order_clause = _re2.sub(r"(?i)\bq\.\b", "", order_clause)
+                except Exception:
+                    pass
                 select_part = select_part[:idx].rstrip()
             wrapped_select = (
                 "SELECT * FROM (" + select_part + ") AS _q WHERE UPPER(CAST(_q." + bracketed + " AS NVARCHAR(128))) = '" + safe_spv + "'"
@@ -162,6 +167,11 @@ def _inject_spv_filter_if_needed(user_message: str, sql: str) -> str:
     idx = low.rfind(" order by ")
     if idx != -1:
         order_clause = base[idx + len(" order by "):].strip()
+        try:
+            import re as _re3
+            order_clause = _re3.sub(r"(?i)\bq\.\b", "", order_clause)
+        except Exception:
+            pass
         base = base[:idx].rstrip()
     wrapped = (
         "SELECT * FROM (" + base + ") AS _q WHERE UPPER(CAST(_q." + bracketed + " AS NVARCHAR(128))) = '" + safe_spv + "'"
@@ -950,7 +960,7 @@ CASE C — No match:
   },
   {
     "id": "exemption_increasing_trend_spvs",
-    "sql": "SELECT * FROM ( SELECT p.spv AS project_name, ROUND(MAX(CASE WHEN p.month_num=1 THEN p.exemption_pct END),2) AS exemption_pct_jan, ROUND(MAX(CASE WHEN p.month_num=2 THEN p.exemption_pct END),2) AS exemption_pct_feb, ROUND(MAX(CASE WHEN p.month_num=3 THEN p.exemption_pct END),2) AS exemption_pct_mar, ROUND(MAX(CASE WHEN p.month_num=4 THEN p.exemption_pct END),2) AS exemption_pct_apr, ROUND(MAX(CASE WHEN p.month_num=5 THEN p.exemption_pct END),2) AS exemption_pct_may, ROUND(MAX(CASE WHEN p.month_num=6 THEN p.exemption_pct END),2) AS exemption_pct_jun, ROUND(MAX(CASE WHEN p.month_num=7 THEN p.exemption_pct END),2) AS exemption_pct_jul, ROUND(MAX(CASE WHEN p.month_num=8 THEN p.exemption_pct END),2) AS exemption_pct_aug, ROUND(MAX(CASE WHEN p.month_num=9 THEN p.exemption_pct END),2) AS exemption_pct_sep, ROUND(MAX(CASE WHEN p.month_num=10 THEN p.exemption_pct END),2) AS exemption_pct_oct, ROUND(MAX(CASE WHEN p.month_num=11 THEN p.exemption_pct END),2) AS exemption_pct_nov, ROUND(MAX(CASE WHEN p.month_num=12 THEN p.exemption_pct END),2) AS exemption_pct_dec, ROUND(MAX(CASE WHEN p.month_num = MIN(p.month_num) OVER (PARTITION BY p.spv) THEN p.exemption_pct END),2) AS first_pct, ROUND(MAX(CASE WHEN p.month_num = MAX(p.month_num) OVER (PARTITION BY p.spv) THEN p.exemption_pct END),2) AS last_pct FROM ( SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS spv, MONTH(transaction_date_time) AS month_num, CASE WHEN SUM(COALESCE(traffic_count,0))=0 THEN NULL ELSE ROUND(SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END)*100.0/NULLIF(SUM(COALESCE(traffic_count,0)),0),2) END AS exemption_pct FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, MONTH(transaction_date_time) ) AS p GROUP BY p.spv ) AS q WHERE q.last_pct IS NOT NULL AND q.first_pct IS NOT NULL AND q.last_pct > q.first_pct ORDER BY (q.last_pct - q.first_pct) DESC, q.project_name;",
+    "sql": "SELECT * FROM ( SELECT p.spv AS project_name, ROUND(MAX(CASE WHEN p.month_num=1 THEN p.exemption_pct END),2) AS exemption_pct_jan, ROUND(MAX(CASE WHEN p.month_num=2 THEN p.exemption_pct END),2) AS exemption_pct_feb, ROUND(MAX(CASE WHEN p.month_num=3 THEN p.exemption_pct END),2) AS exemption_pct_mar, ROUND(MAX(CASE WHEN p.month_num=4 THEN p.exemption_pct END),2) AS exemption_pct_apr, ROUND(MAX(CASE WHEN p.month_num=5 THEN p.exemption_pct END),2) AS exemption_pct_may, ROUND(MAX(CASE WHEN p.month_num=6 THEN p.exemption_pct END),2) AS exemption_pct_jun, ROUND(MAX(CASE WHEN p.month_num=7 THEN p.exemption_pct END),2) AS exemption_pct_jul, ROUND(MAX(CASE WHEN p.month_num=8 THEN p.exemption_pct END),2) AS exemption_pct_aug, ROUND(MAX(CASE WHEN p.month_num=9 THEN p.exemption_pct END),2) AS exemption_pct_sep, ROUND(MAX(CASE WHEN p.month_num=10 THEN p.exemption_pct END),2) AS exemption_pct_oct, ROUND(MAX(CASE WHEN p.month_num=11 THEN p.exemption_pct END),2) AS exemption_pct_nov, ROUND(MAX(CASE WHEN p.month_num=12 THEN p.exemption_pct END),2) AS exemption_pct_dec, ROUND(MAX(CASE WHEN p.month_num = fm.first_month THEN p.exemption_pct END),2) AS first_pct, ROUND(MAX(CASE WHEN p.month_num = fm.last_month THEN p.exemption_pct END),2) AS last_pct FROM ( SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS spv, MONTH(transaction_date_time) AS month_num, CASE WHEN SUM(COALESCE(traffic_count,0))=0 THEN NULL ELSE ROUND(SUM(CASE WHEN final_journey_type IN('Exemption','Exempt - Forced Free') THEN COALESCE(traffic_count,0) ELSE 0 END)*100.0/NULLIF(SUM(COALESCE(traffic_count,0)),0),2) END AS exemption_pct FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END, MONTH(transaction_date_time) ) AS p INNER JOIN ( SELECT CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END AS spv, MIN(MONTH(transaction_date_time)) AS first_month, MAX(MONTH(transaction_date_time)) AS last_month FROM proddb.dbo.daily_transaction_final WHERE transaction_date_time>='{start_datetime}' AND transaction_date_time<='{end_datetime}' GROUP BY CASE WHEN project_name='AJTL' THEN 'CSJTPL' ELSE project_name END ) AS fm ON fm.spv = p.spv GROUP BY p.spv, fm.first_month, fm.last_month ) AS q WHERE q.last_pct IS NOT NULL AND q.first_pct IS NOT NULL AND q.last_pct > q.first_pct ORDER BY (last_pct - first_pct) DESC, project_name;",
     "params": ["start_datetime", "end_datetime"],
     "keywords": [
       "increasing trend exemption",
