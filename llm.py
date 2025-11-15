@@ -163,6 +163,18 @@ def _lookup_company_code_for_spv(spv: str) -> Optional[str]:
     mapping = _get_spv_to_company_map()
     return mapping.get(spv_u)
 
+def _detect_cop_alias(sql: str) -> Optional[str]:
+    import re as _re
+    up_to_lower = sql
+    # Try patterns: "... COP_WSL_BUDGET_UNI AS c" or "... COP_WSL_BUDGET_UNI c"
+    m = _re.search(r"(?i)COP_WSL_BUDGET_UNI\s+AS\s+([A-Za-z][A-Za-z0-9_]*)", up_to_lower)
+    if m:
+        return m.group(1)
+    m = _re.search(r"(?i)COP_WSL_BUDGET_UNI\s+([A-Za-z][A-Za-z0-9_]*)", up_to_lower)
+    if m:
+        return m.group(1)
+    return None
+
 def _inject_cop_company_filter(user_message: str, sql: str) -> str:
     """For COP queries, if the user asked for a specific SPV, add c.RBUKRS filter.
     This keeps results correct even for templates without an SPV column.
@@ -177,10 +189,32 @@ def _inject_cop_company_filter(user_message: str, sql: str) -> str:
         return sql
     base = (sql or "").strip().rstrip(";")
     import re as _re
-    def _repl(m: "_re.Match") -> str:
-        return m.group(0) + f" c.RBUKRS = '{code}' AND "
-    new_sql = _re.sub(r"(?i)\bWHERE\b\s*", _repl, base, count=1)
-    return new_sql
+    # Detect alias used for COP table; default to 'c' if not found
+    alias = _detect_cop_alias(base) or "c"
+    # Avoid double-injection if already filtered
+    if _re.search(rf"(?i)\b{_re.escape(alias)}\.RBUKRS\s*=\s*'\w+'", base):
+        return base
+    # Build the condition
+    cond = f" {alias}.RBUKRS = '{code}' "
+    # If WHERE exists, inject right after it
+    m = _re.search(r"(?i)\bWHERE\b", base)
+    if m:
+        insert_pos = m.end()
+        # Insert: WHERE <cond> AND ...
+        return base[:insert_pos] + cond + " AND" + base[insert_pos:]
+    # Else insert before GROUP BY / ORDER BY if present, else append
+    grp = _re.search(r"(?i)\bGROUP\s+BY\b", base)
+    ord_ = _re.search(r"(?i)\bORDER\s+BY\b", base)
+    cut = None
+    if grp and ord_:
+        cut = min(grp.start(), ord_.start())
+    elif grp:
+        cut = grp.start()
+    elif ord_:
+        cut = ord_.start()
+    if cut is not None:
+        return base[:cut] + " WHERE" + cond + " " + base[cut:]
+    return base + " WHERE" + cond
 
 def _apply_entity_filters(user_message: str, sql: str) -> str:
     """Apply COP company-code filter if applicable; otherwise fall back to SPV wrapper."""
