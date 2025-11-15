@@ -1190,14 +1190,15 @@ def _extract_years_from_text(text: Optional[str]) -> Tuple[Optional[int], Option
 
 
 def _fy_start_years(prev_year: Optional[int], curr_year: Optional[int]) -> Tuple[Optional[int], Optional[int]]:
-    """Normalize (previous, current) to represent Fiscal Year start years.
-    If both years are present and consecutive (e.g., 2025 and 2026), treat the
-    smaller as the FY start for the current period and previous as (start-1).
+    """Return (previous, current) years as provided, preserving FY start years.
+    If the two years are consecutive (e.g., 2024, 2025), keep them as-is rather
+    than shifting. This avoids mislabeling current FY as "previous".
     """
     if prev_year and curr_year:
         lo, hi = (prev_year, curr_year) if prev_year <= curr_year else (curr_year, prev_year)
         if hi - lo == 1:
-            return (lo - 1, lo)
+            # Keep as-is; treat lo as previous and hi as current
+            return (prev_year, curr_year)
     return (prev_year, curr_year)
 def _build_column_definitions(
     keys: List[str], *, current_year: Optional[int] = None, previous_year: Optional[int] = None
