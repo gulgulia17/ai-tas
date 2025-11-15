@@ -242,6 +242,44 @@ def _should_prompt_company_code(user_message: str, sql: str) -> Optional[str]:
         return None
     # Always prompt for company code for COP queries when SPV provided
     return spv
+
+def _classify_cop_dimension_from_text(text: Optional[str]) -> Optional[str]:
+    """Return 'sub' if the user clearly asks subgroup/nature-wise, 'main' if main-group, else None."""
+    if not text:
+        return None
+    t = text.lower()
+    sub_tokens = (
+        "sub group",
+        "subgroup",
+        "nature wise",
+        "nature-wise",
+        "sub group wise",
+        "subgroup wise",
+    )
+    for tok in sub_tokens:
+        if tok in t:
+            return "sub"
+    main_tokens = (
+        "main group",
+        "group wise",
+        "group-wise",
+        "by group",
+        "groupwise",
+    )
+    for tok in main_tokens:
+        if tok in t:
+            return "main"
+    return None
+
+def _sql_mentions_dimension(sql: Optional[str]) -> Optional[str]:
+    if not sql:
+        return None
+    up = sql.upper()
+    if "[SUB GROUP]" in up or " SUB GROUP" in up:
+        return "sub"
+    if "[MAIN GROUP]" in up or " MAIN GROUP" in up:
+        return "main"
+    return None
 CONNECTION_STRING = (
     "DRIVER={ODBC Driver 17 for SQL Server};"
     f"SERVER={os.getenv('SQL_SERVER')};"
@@ -1643,6 +1681,19 @@ def chat_with_memory_by_session_id(
             function_args = {}
         if function_name == "execute_query" and "sql_query" in function_args:
             sql_query = function_args["sql_query"]
+            # If COP and dimension unclear, ask user to choose main group vs sub group
+            if _is_cop_sql(sql_query):
+                desired_dim = _classify_cop_dimension_from_text(user_message)
+                if desired_dim is None and _sql_mentions_dimension(sql_query) is None:
+                    return {
+                        "status": "ok",
+                        "mode": "chat",
+                        "answer": "For Cost of Operations, should I show costs by Main Group or by Sub Group?",
+                        "rows": None,
+                        "columns": None,
+                        "chart": None,
+                        "sql": sql_query,
+                    }
             # If COP + SPV found and no company code present, prompt user to provide RBUKRS
             spv_for_prompt = _should_prompt_company_code(user_message, sql_query)
             if spv_for_prompt:
@@ -1678,6 +1729,18 @@ def chat_with_memory_by_session_id(
                         function_args = {}
                     if function_name == "execute_query" and "sql_query" in function_args:
                         sql_query = function_args["sql_query"]
+                        if _is_cop_sql(sql_query):
+                            desired_dim = _classify_cop_dimension_from_text(user_message)
+                            if desired_dim is None and _sql_mentions_dimension(sql_query) is None:
+                                return {
+                                    "status": "ok",
+                                    "mode": "chat",
+                                    "answer": "For Cost of Operations, should I show costs by Main Group or by Sub Group?",
+                                    "rows": None,
+                                    "columns": None,
+                                    "chart": None,
+                                    "sql": sql_query,
+                                }
                         spv_for_prompt = _should_prompt_company_code(user_message, sql_query)
                         if spv_for_prompt:
                             return {
