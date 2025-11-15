@@ -311,8 +311,8 @@ def _coerce_cop_dimension(sql: str, desired: Optional[str]) -> str:
     has_main = ("[MAIN GROUP]" in up) or (" MAIN_GROUP" in up)
     has_sub = ("[SUB GROUP]" in up) or (" SUB_GROUP" in up)
     s = sql
+    # 1) If only one of the dimensions is present, rewrite whole SQL as before
     if desired == "sub" and has_main and not has_sub:
-        # Replace field reference and aliases
         s = _re.sub(r"\[\s*Main\s+Group\s*\]", "[Sub Group]", s, flags=_re.IGNORECASE)
         s = _re.sub(r"\bAS\s+main_group\b", "AS sub_group", s, flags=_re.IGNORECASE)
         s = _re.sub(r"\bmain_group\b", "sub_group", s)
@@ -320,6 +320,12 @@ def _coerce_cop_dimension(sql: str, desired: Optional[str]) -> str:
         s = _re.sub(r"\[\s*Sub\s+Group\s*\]", "[Main Group]", s, flags=_re.IGNORECASE)
         s = _re.sub(r"\bAS\s+sub_group\b", "AS main_group", s, flags=_re.IGNORECASE)
         s = _re.sub(r"\bsub_group\b", "main_group", s)
+    # 2) Regardless of presence in SELECT, also fix WHERE equality filters to match desired dimension
+    if desired == "sub":
+        # Change any ...[Main Group] = 'X' to ...[Sub Group] = 'X'
+        s = _re.sub(r"(?i)(\b[A-Za-z0-9_]+\.)?\[\s*Main\s+Group\s*\](\s*=\s*)", r"\1[Sub Group]\2", s)
+    elif desired == "main":
+        s = _re.sub(r"(?i)(\b[A-Za-z0-9_]+\.)?\[\s*Sub\s+Group\s*\](\s*=\s*)", r"\1[Main Group]\2", s)
     return s
 CONNECTION_STRING = (
     "DRIVER={ODBC Driver 17 for SQL Server};"
