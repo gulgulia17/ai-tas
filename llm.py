@@ -1705,6 +1705,15 @@ def _extract_years_from_text(text: Optional[str]) -> Tuple[Optional[int], Option
         if end_full < start_full:
             end_full = start_full + 1
         years.extend([start_full, end_full])
+    # FY ranges e.g., FY 24-25 or 24-25 (two-digit start and end)
+    for m in re.finditer(r"\b(?:FY\s*)?(\d{2})\s*[-/]\s*(\d{2})\b", s, flags=re.IGNORECASE):
+        start_two = int(m.group(1))
+        end_two = int(m.group(2))
+        start_full = 2000 + start_two
+        end_full = 2000 + end_two
+        if end_full < start_full:
+            end_full = start_full + 1
+        years.extend([start_full, end_full])
     # Full 4-digit years (allow directly after letters, e.g., FY2024)
     for m in re.finditer(r"(?<!\d)(20\d{2})(?!\d)", s):
         y = int(m.group(1))
@@ -2062,6 +2071,11 @@ def chat_with_memory_by_session_id(
                         prev_year, curr_year = (prev_txt or prev_row, curr_txt or curr_row)
                         # Normalize and ensure ordering so current is the larger year
                         prev_year, curr_year = _fy_start_years(prev_year, curr_year)
+                        # If only one year is known, infer the other for consistent labeling
+                        if curr_year is not None and prev_year is None:
+                            prev_year = curr_year - 1
+                        elif prev_year is not None and curr_year is None:
+                            curr_year = prev_year + 1
                         if prev_year and curr_year and prev_year > curr_year:
                             prev_year, curr_year = curr_year, prev_year
                         columns = _build_column_definitions(
@@ -2120,6 +2134,10 @@ def chat_with_memory_by_session_id(
             prev_year, curr_year = (prev_txt or prev_row, curr_txt or curr_row)
             # Normalize and ensure ordering so current is the larger year
             prev_year, curr_year = _fy_start_years(prev_year, curr_year)
+            if curr_year is not None and prev_year is None:
+                prev_year = curr_year - 1
+            elif prev_year is not None and curr_year is None:
+                curr_year = prev_year + 1
             if prev_year and curr_year and prev_year > curr_year:
                 prev_year, curr_year = curr_year, prev_year
             columns = _build_column_definitions(
