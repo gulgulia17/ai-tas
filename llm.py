@@ -220,6 +220,19 @@ def _is_cop_sql(sql: Optional[str]) -> bool:
 
 _SPV_TO_COMPANY_CACHE: Optional[Dict[str, str]] = None
 
+def _sanitize_company_code(code: Optional[str]) -> Optional[str]:
+    if code is None:
+        return None
+    s = str(code).strip().upper()
+    # If looks like an integer with optional .0... strip the decimal part
+    import re as _re
+    m = _re.match(r"^(\d+)(?:\.0+)?$", s)
+    if m:
+        return m.group(1)
+    # Remove any characters except A-Z, 0-9
+    cleaned = "".join(ch for ch in s if ("A" <= ch <= "Z") or ("0" <= ch <= "9"))
+    return cleaned or s
+
 def _get_spv_to_company_map() -> Dict[str, str]:
     global _SPV_TO_COMPANY_CACHE
     if _SPV_TO_COMPANY_CACHE is not None:
@@ -233,7 +246,7 @@ def _get_spv_to_company_map() -> Dict[str, str]:
             )
             for row in cur.fetchall():
                 spv = str(row[0]).upper().strip() if row[0] is not None else None
-                code = str(row[1]).upper().strip() if row[1] is not None else None
+                code = _sanitize_company_code(row[1])
                 if spv and code:
                     mapping[spv] = code
     except Exception:
@@ -269,6 +282,7 @@ def _inject_cop_company_filter(user_message: str, sql: str) -> str:
     if not spv:
         return sql
     code = _lookup_company_code_for_spv(spv)
+    code = _sanitize_company_code(code)
     if not code:
         return sql
     base = (sql or "").strip().rstrip(";")
@@ -483,6 +497,7 @@ def _normalize_cop_rbukrs_literals(sql: str) -> str:
         def repl(m: "_re.Match") -> str:
             literal = (m.group(2) or "").upper().strip()
             code = _lookup_company_code_for_spv(literal)
+            code = _sanitize_company_code(code)
             if code:
                 prefix = m.group(1) or ""
                 return f"{prefix}RBUKRS = '{code}'"
