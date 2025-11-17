@@ -60,7 +60,7 @@ def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
     ]
     GENERIC_TERMS = {
         'TRAFFIC','REVENUE','BUDGET','PLAN','ACTUAL','TARGET','VARIANCE','YOY','COMPARISON','COMPARE',
-        'CLAIMS','CLAIM','EXEMPTION','COST','EXPENSE','EXPENSES','DATA','REPORT','SUMMARY',
+        'CLAIMS','CLAIM','EXEMPTION','COST','EXPENSE','EXPENSES','INSURANCE','DATA','REPORT','SUMMARY',
         'YES','NO','OK','OKAY','PLEASE','THANKS','THANK','HELLO','HI','FOR','OF','HAVE','WHICH','INCREASING','TREND',
         'JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'
     }
