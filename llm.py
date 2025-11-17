@@ -415,8 +415,8 @@ def _detect_group_term(text: Optional[str]) -> Optional[str]:
     m = _re.search(r"['\"]([^'\"]{2,60})['\"]", t)
     if m:
         return m.group(1).strip()
-    # 2) Phrase ending with common group words (avoid months/FY/years and SPV tokens)
-    m = _re.search(r"\b([A-Za-z][A-Za-z &/\-]{1,60}(?:Expenses|Expense|Fees|Cost|Costs))\b", t, flags=_re.IGNORECASE)
+    # 2) Phrase ending with common group words (restrict to Expenses/Fees; avoid generic 'cost')
+    m = _re.search(r"\b([A-Za-z][A-Za-z &/\-]{1,60}(?:Expenses|Expense|Fees))\b", t, flags=_re.IGNORECASE)
     if m:
         cand = m.group(1).strip()
         low = cand.lower()
