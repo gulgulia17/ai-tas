@@ -304,7 +304,10 @@ def _apply_entity_filters(user_message: str, sql: str) -> str:
     """Apply COP company-code filter if applicable; otherwise fall back to SPV wrapper."""
     after_cop = _inject_cop_company_filter(user_message, sql)
     if after_cop != sql:
-        return after_cop
+        try:
+            return _normalize_cop_rbukrs_literals(after_cop)
+        except Exception:
+            return after_cop
     return _inject_spv_filter_if_needed(user_message, sql)
 
 def _has_rbukrs_filter(sql: Optional[str]) -> bool:
@@ -412,14 +415,22 @@ def _detect_group_term(text: Optional[str]) -> Optional[str]:
     m = _re.search(r"['\"]([^'\"]{2,60})['\"]", t)
     if m:
         return m.group(1).strip()
-    # 2) after 'for '
-    m = _re.search(r"\bfor\s+([A-Za-z][A-Za-z &/\-]{2,60})", t, flags=_re.IGNORECASE)
+    # 2) Phrase ending with common group words (avoid months/FY/years and SPV tokens)
+    m = _re.search(r"\b([A-Za-z][A-Za-z &/\-]{1,60}(?:Expenses|Expense|Fees|Cost|Costs))\b", t, flags=_re.IGNORECASE)
     if m:
-        return m.group(1).strip()
-    # 3) Phrase ending with common group words
-    m = _re.search(r"\b([A-Za-z][A-Za-z &/\-]{1,40}(?:Expenses|Expense|Fees|Cost|Costs))\b", t, flags=_re.IGNORECASE)
-    if m:
-        return m.group(1).strip()
+        cand = m.group(1).strip()
+        low = cand.lower()
+        if any(mon in low for mon in ("january","february","march","april","may","june","july","august","september","october","november","december")):
+            return None
+        if _re.search(r"\b(?:fy|20\d{2})\b", low, flags=_re.IGNORECASE):
+            return None
+        try:
+            mapping = _get_spv_to_company_map()
+            if cand.upper() in mapping or cand.upper() in _SPV_ALIAS_MAP or cand.upper() in _SPV_ALIAS_MAP.values():
+                return None
+        except Exception:
+            pass
+        return cand
     return None
 
 def _inject_cop_group_value_filter(user_message: str, sql: str) -> str:
