@@ -314,7 +314,18 @@ def _has_rbukrs_filter(sql: Optional[str]) -> bool:
     if not sql:
         return False
     import re as _re
-    return _re.search(r"(?i)\bRBUKRS\s*=\s*'?[A-Za-z0-9]+'?", sql) is not None
+    m = _re.search(r"(?i)\bRBUKRS\s*=\s*'([^']+)'", sql or "")
+    if not m:
+        return False
+    val = (m.group(1) or "").upper().strip()
+    try:
+        mapping = _get_spv_to_company_map()
+        # If the value looks like an SPV code (key in mapping), treat as not filtered properly
+        if val in mapping:
+            return False
+    except Exception:
+        pass
+    return True
 
 def _should_prompt_company_code(user_message: str, sql: str) -> Optional[str]:
     """If user asked a COP question for a specific SPV without providing company code, prompt for it.
@@ -461,6 +472,24 @@ def _inject_cop_group_value_filter(user_message: str, sql: str) -> str:
     if order_clause:
         wrapped += " ORDER BY " + order_clause
     return wrapped
+
+def _normalize_cop_rbukrs_literals(sql: str) -> str:
+    """Rewrite occurrences of RBUKRS='SPV' into mapped company codes using project_master.
+    If mapping is unavailable or value is already a company code, leaves SQL unchanged.
+    """
+    try:
+        import re as _re
+        pattern = _re.compile(r"(?i)(\b[A-Za-z0-9_]+\.)?RBUKRS\s*=\s*'([^']+)'")
+        def repl(m: "_re.Match") -> str:
+            literal = (m.group(2) or "").upper().strip()
+            code = _lookup_company_code_for_spv(literal)
+            if code:
+                prefix = m.group(1) or ""
+                return f"{prefix}RBUKRS = '{code}'"
+            return m.group(0)
+        return pattern.sub(repl, sql or "")
+    except Exception:
+        return sql
 CONNECTION_STRING = (
     "DRIVER={ODBC Driver 17 for SQL Server};"
     f"SERVER={os.getenv('SQL_SERVER')};"
