@@ -1933,6 +1933,8 @@ def chat_with_memory_by_session_id(
             sql_query = function_args["sql_query"]
             # If COP: enforce requested dimension when identifiable; otherwise prompt if unclear
             if _is_cop_sql(sql_query):
+                # Normalize any accidental RBUKRS='SPV' literals first
+                sql_query = _normalize_cop_rbukrs_literals(sql_query)
                 desired_dim = _classify_cop_dimension_from_text(user_message)
                 current_dim = _sql_mentions_dimension(sql_query)
                 if desired_dim in ("main", "sub"):
@@ -1947,7 +1949,7 @@ def chat_with_memory_by_session_id(
                         "chart": None,
                         "sql": sql_query,
                     }
-                # If subgroup term provided (or main-group), inject value filter on the chosen dimension
+                # Only inject a group value filter if a clear group term exists
                 sql_query = _inject_cop_group_value_filter(user_message, sql_query)
             # If COP + SPV found and no company code present, prompt user to provide RBUKRS
             spv_for_prompt = _should_prompt_company_code(user_message, sql_query)
@@ -1985,6 +1987,7 @@ def chat_with_memory_by_session_id(
                     if function_name == "execute_query" and "sql_query" in function_args:
                         sql_query = function_args["sql_query"]
                         if _is_cop_sql(sql_query):
+                            sql_query = _normalize_cop_rbukrs_literals(sql_query)
                             desired_dim = _classify_cop_dimension_from_text(user_message)
                             current_dim = _sql_mentions_dimension(sql_query)
                             if desired_dim in ("main", "sub"):
