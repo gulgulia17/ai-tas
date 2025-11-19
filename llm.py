@@ -490,7 +490,7 @@ def _normalize_group_term(term: str) -> str:
     """Normalize user-supplied subgroup names to DB canonical forms with synonyms.
     """
     raw = (term or "").strip()
-    base = raw.lower().replace("–", "-").replace("—", "-")
+    base = raw.lower().replace("-", "-").replace("-", "-")
     base = base.replace(" and ", " & ")
     base = " ".join(base.split())
     if base.endswith(" fees"):
@@ -502,6 +502,18 @@ def _normalize_group_term(term: str) -> str:
         "pima fee": "PIMA Fees (incl. GST)",
         "travel & conveyance": "Travelling & Conveyance",
         "traveling & conveyance": "Travelling & Conveyance",
+        "travel expense": "Travelling & Conveyance",
+        "travel expenses": "Travelling & Conveyance",
+        "travel cost": "Travelling & Conveyance",
+        "travel costs": "Travelling & Conveyance",
+        "traveling expense": "Travelling & Conveyance",
+        "traveling expenses": "Travelling & Conveyance",
+        "traveling cost": "Travelling & Conveyance",
+        "traveling costs": "Travelling & Conveyance",
+        "travelling expense": "Travelling & Conveyance",
+        "travelling expenses": "Travelling & Conveyance",
+        "travelling cost": "Travelling & Conveyance",
+        "travelling costs": "Travelling & Conveyance",
         "manpower off role": "Manpower (Off role)",
         "toll/route operation/ambulance": "Toll / Route Operation/Ambulance",
         "toll route operation ambulance": "Toll / Route Operation/Ambulance",
@@ -568,9 +580,9 @@ def _inject_cop_group_value_filter(user_message: str, sql: str) -> str:
         order_clause = base[idx + len(" order by "):].strip()
         base = base[:idx].rstrip()
     if desired == "sub":
-        expr = "UPPER(COALESCE(_q.sub_group, _q.[Sub Group]))"
+        expr = "UPPER(CAST(_q.sub_group AS NVARCHAR(256)))"
     else:
-        expr = "UPPER(COALESCE(_q.main_group, _q.[Main Group]))"
+        expr = "UPPER(CAST(_q.main_group AS NVARCHAR(256)))"
     wrapped = f"SELECT * FROM ({base}) AS _q WHERE {expr} = '{safe.upper()}'"
     if order_clause:
         wrapped += " ORDER BY " + order_clause
@@ -608,7 +620,7 @@ You are InteriseIQ - a polite, domain-restricted analytics copilot dedicated to 
 - Greet politely if the user greets first.
 - Current Date is Nov 3 2025 so All Date like current fiscal year, last month generate base on this date.
 - Work strictly and only with the given Domain Knowledge JSON.
-- Do NOT invent any new SQL or template — use only from provided list.
+- Do NOT invent any new SQL or template - use only from provided list.
 - Do NOT show SQL unless all parameters are finalized and injected.
 - Current Year is FY2025-26 (April 1, 2025 to March 31, 2026).
 - In user-facing messages, never use the word 'template'; prefer 'report', 'topic', or 'question type'.
@@ -619,13 +631,13 @@ You are InteriseIQ - a polite, domain-restricted analytics copilot dedicated to 
   • If a named group is not one of the above, treat it as a Sub Group ("nature wise") and proceed without asking the user to map it to a Main Group.
   • Only ask "Main Group or Sub Group?" when no concrete group name is provided and the intent is ambiguous.
 
-2) KEYWORD → TEMPLATE MATCHING
+2) KEYWORD ? TEMPLATE MATCHING
 Extract important keywords from the user query and match them against the `keywords` field of each template in the JSON.
 
-CASE A — Exactly 1 match:
+CASE A - Exactly 1 match:
   a) Convert the template ID to a human-friendly description and ask:
      "Are you asking about __ ? (Yes/No)"
-     - Human-friendly means: replace underscores with spaces and use title case; keep common acronyms upper case (e.g., YoY, SPV). Example: yoy_revenue_variance → YoY Revenue Variance. Never show raw IDs.
+     - Human-friendly means: replace underscores with spaces and use title case; keep common acronyms upper case (e.g., YoY, SPV). Example: yoy_revenue_variance ? YoY Revenue Variance. Never show raw IDs.
   b) If Yes:
        - Ask the user for required params in natural language (not raw param names).
          Example for start_datetime/end_datetime:
@@ -637,12 +649,12 @@ CASE A — Exactly 1 match:
        - Show final SQL only after all params are filled.
      If No: ask the user to clarify again and repeat matching flow.
 
-CASE B — More than 1 match:
-  a) Present all matched template IDs in readable human form (apply the same human-friendly conversion: underscores → spaces, title case, acronyms preserved).
+CASE B - More than 1 match:
+  a) Present all matched template IDs in readable human form (apply the same human-friendly conversion: underscores ? spaces, title case, acronyms preserved).
   b) Ask user which one they mean.
   c) After selection, continue same flow as CASE A.
 
-CASE C — No match:
+CASE C - No match:
   a) If question is business-related but outside available knowledge:
        "This question is outside my current scope. Please describe in more detail."
   b) If question is unrelated to Interise Toll:
@@ -1326,7 +1338,8 @@ CASE C — No match:
       "business unit revenue variance"
     ]
   },
-  {  {
+  {
+  {
     "id": "sbu_traffic_plan_vs_actual",
     "sql": "SELECT sbu, ROUND(COALESCE(SUM(planned_traffic),0),2) AS planned_traffic, COALESCE(SUM(actual_traffic),0) AS actual_traffic, COALESCE(SUM(actual_traffic),0)-COALESCE(SUM(planned_traffic),0) AS variance_traffic, CASE WHEN COALESCE(SUM(planned_traffic),0)=0 THEN NULL ELSE ROUND((COALESCE(SUM(actual_traffic),0)-COALESCE(SUM(planned_traffic),0))*100.0/NULLIF(COALESCE(SUM(planned_traffic),0),0),2) END AS variance_pct, CASE WHEN COALESCE(SUM(planned_traffic),0)=0 THEN NULL ELSE ROUND(COALESCE(SUM(actual_traffic),0)*100.0/NULLIF(COALESCE(SUM(planned_traffic),0),0),2) END AS achievement_pct FROM ( SELECT CASE WHEN COALESCE(a.spv,b.spv) IN ('BPPTL','CSJTPL','BRTPL','DPTL','SUTPL','IHPL') THEN 'SBU 1' WHEN spv IN ('DHTPL','KTTRL','KWTPL','WATL','BHTPL','HYTPL','SEL') THEN 'SBU 2' ELSE 'Other' END AS sbu, COALESCE(a.actual_traffic,0) AS actual_traffic, COALESCE(b.planned_traffic,0) AS planned_traffic FROM ( SELECT CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END AS spv, SUM(COALESCE(dt.traffic_count,0)) AS actual_traffic FROM proddb.dbo.daily_transaction_final AS dt WHERE dt.transaction_date_time>=CAST('{start_datetime}' AS datetime) AND dt.transaction_date_time<=CAST('{end_datetime}' AS datetime) GROUP BY CASE WHEN dt.project_name='AJTL' THEN 'CSJTPL' ELSE dt.project_name END ) AS a FULL OUTER JOIN ( SELECT CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END AS spv, SUM(CAST([Traffic Budgets] AS DECIMAL(18,2))) AS planned_traffic FROM proddb.dbo.Budget_Traffic AS bt WHERE bt.[Year]=CONCAT('FY',RIGHT(CAST(CASE WHEN MONTH(CAST('{start_date}' AS date))<4 THEN YEAR(CAST('{start_date}' AS date))-1 ELSE YEAR(CAST('{start_date}' AS date)) END AS char(4)),2),'-',RIGHT(CAST(CASE WHEN MONTH(CAST('{start_date}' AS date))<4 THEN YEAR(CAST('{start_date}' AS date)) ELSE YEAR(CAST('{start_date}' AS date))+1 END AS char(4)),2)) GROUP BY CASE WHEN [ SPV ]='AJTL' THEN 'CSJTPL' ELSE [ SPV ] END ) AS b ON b.spv=a.spv WHERE COALESCE(a.spv,b.spv) IN ('BPPTL','CSJTPL','BRTPL','DPTL','SUTPL','IHPL','DHTPL','KTTRL','KWTPL','WATL','BHTPL','HYTPL','SEL') ) AS per_project WHERE sbu IN ('SBU 1','SBU 2') GROUP BY sbu ORDER BY sbu;",
     "params": ["start_datetime", "end_datetime", "start_date"],
@@ -2203,7 +2216,7 @@ def chat_with_memory_by_session_id(
                                     "role": "system",
                                     "content": (
                                         "You are a helpful analyst. Summarize these tabular results in 1-2 concise sentences. "
-                                        "Assume amount-like columns are Indian Rupees in Crores (₹ Cr)."
+                                        "Assume amount-like columns are Indian Rupees in Crores (? Cr)."
                                     ),
                                 },
                                 {
@@ -2215,7 +2228,7 @@ def chat_with_memory_by_session_id(
                                 model=AI_MODEL, messages=summary_messages, temperature=0.2
                             ).choices[0].message.content.strip()
                         except Exception:
-                            summary = "Here are the results in ₹ Cr."
+                            summary = "Here are the results in ? Cr."
                         if not rows:
                             summary = "There are no results to display or summarize."
                         return {
@@ -2264,7 +2277,7 @@ def chat_with_memory_by_session_id(
                         "role": "system",
                         "content": (
                             "You are a helpful analyst. Summarize these tabular results in 1-2 concise sentences. "
-                            "Assume amount-like columns are Indian Rupees in Crores (₹ Cr)."
+                            "Assume amount-like columns are Indian Rupees in Crores (? Cr)."
                         ),
                     },
                     {
@@ -2276,7 +2289,7 @@ def chat_with_memory_by_session_id(
                     model=AI_MODEL, messages=summary_messages, temperature=0.2
                 ).choices[0].message.content.strip()
             except Exception:
-                summary = "Here are the results in ₹ Cr."
+                summary = "Here are the results in ? Cr."
             if not rows:
                 summary = "There are no results to display or summarize."
             return {
