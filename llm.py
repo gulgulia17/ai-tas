@@ -445,7 +445,7 @@ def _detect_group_term(text: Optional[str]) -> Optional[str]:
     if m:
         cand = m.group(1).strip()
         low = cand.lower()
-        if low in {"cost", "costs"}:
+        if low in {"cost", "costs", "fee", "fees"}:
             return None
         if any(tok in low for tok in ("plan", "actual", "variance", "vs", "v/s")):
             return None
@@ -459,8 +459,66 @@ def _detect_group_term(text: Optional[str]) -> Optional[str]:
                 return None
         except Exception:
             pass
-        return cand
+        return _normalize_group_term(cand)
     return None
+
+def _normalize_group_term(term: str) -> str:
+    """Normalize user-supplied subgroup names to DB canonical forms.
+    - Treat 'fee' and 'fees' as equivalent
+    - Normalize punctuation/hyphens/and vs '&'
+    - Map common aliases to canonical names provided by business
+    """
+    base = (term or "").strip().lower()
+    base = base.replace("–", "-").replace("—", "-")
+    base = base.replace(" and ", " & ")
+    base = " ".join(base.split())
+    # unify fees/fee suffix
+    if base.endswith(" fees"):
+        base = base[:-4] + " fee"
+    # alias map
+    aliases = {
+        "professional fees": "professional fee",
+        "pima fee (incl. gst)": "pima fees (incl. gst)",
+        "pima fees": "pima fees (incl. gst)",
+        "pima fee": "pima fees (incl. gst)",
+        "travel & conveyance": "travelling & conveyance",
+        "traveling & conveyance": "travelling & conveyance",
+        "manpower off role": "manpower (off role)",
+        "toll/route operation/ambulance": "toll / route operation/ambulance",
+        "toll route operation ambulance": "toll / route operation/ambulance",
+        "other admin exp.": "other admin exp",
+        "it expense": "it expenses",
+        "insurance employee": "insurance - employee",
+    }
+    if base in aliases:
+        base = aliases[base]
+    canonical = {
+        "civil maintenance": "Civil maintenance",
+        "csr": "CSR",
+        "electrical maintenance": "Electrical Maintenance",
+        "equipment maintenance": "Equipment maintenance",
+        "immediate repair": "Immediate Repair",
+        "insurance - employee": "Insurance - Employee",
+        "it expenses": "IT Expenses",
+        "manpower (off role)": "Manpower (Off role)",
+        "other admin exp": "Other Admin Exp",
+        "pima fees (incl. gst)": "PIMA Fees (incl. GST)",
+        "power & fuel": "Power & Fuel",
+        "professional fee": "Professional fee",
+        "project insurance expenses": "Project Insurance expenses",
+        "rates & taxes": "Rates & Taxes",
+        "rent": "Rent",
+        "safety expenses": "Safety Expenses",
+        "salaries & wages": "Salaries & Wages",
+        "staff welfare & training expenses": "Staff welfare & Training expenses",
+        "toll / route operation/ambulance": "Toll / Route Operation/Ambulance",
+        "travelling & conveyance": "Travelling & Conveyance",
+    }
+    if base in canonical:
+        return canonical[base]
+    # fallback: basic title case while preserving & and hyphens
+    words = [w.capitalize() if w not in {"&", "-", "/"} else w for w in base.split()]
+    return " ".join(words)
 
 def _inject_cop_group_value_filter(user_message: str, sql: str) -> str:
     """If COP and a specific group term is detected, filter on the appropriate dimension.
