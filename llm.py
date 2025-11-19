@@ -533,13 +533,15 @@ def _inject_cop_group_value_filter(user_message: str, sql: str) -> str:
     if not term:
         return sql
     safe = term.replace("'", "''").strip()
+    base = (sql or "").strip().rstrip(";")
     # Skip adding extra wrapper if inner SQL already filters the same dimension & value
     inner_up = base.upper()
-    if desired == "main" and ("[MAIN GROUP]" in inner_up) and (f"[MAIN GROUP] = '{safe.upper()}'.upper()" or f"[MAIN GROUP]='{safe.upper()}'"):
+    wanted = safe.upper()
+    if desired == "main" and "[MAIN GROUP]" in inner_up and (f"[MAIN GROUP] = '{wanted}'" in inner_up or f"[MAIN GROUP]='{wanted}'" in inner_up):
         return sql
-    if desired == "sub" and ("[SUB GROUP]" in inner_up) and (f"[SUB GROUP] = '{safe.upper()}'.upper()" or f"[SUB GROUP]='{safe.upper()}'"):
+    if desired == "sub" and "[SUB GROUP]" in inner_up and (f"[SUB GROUP] = '{wanted}'" in inner_up or f"[SUB GROUP]='{wanted}'" in inner_up):
         return sql
-    base = (sql or "").strip().rstrip(";")
+    
     low = base.lower()
     order_clause = ""
     idx = low.rfind(" order by ")
