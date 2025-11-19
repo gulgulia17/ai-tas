@@ -126,7 +126,20 @@ def _find_entity_label_in_select(sql: str) -> Optional[str]:
             return clean.title() if clean != "SPV" else "SPV"
     return None
 
+def _has_ranking_intent(text: Optional[str]) -> bool:
+    """Return True when the user asks for ranking-style answers, e.g., top/highest/lowest/least/worst/best.
+    In such cases we should NOT inject a single-SPV filter in WHERE, so results can rank across SPVs.
+    """
+    if not text:
+        return False
+    t = text.lower()
+    keywords = ("top", "highest", "lowest", "least", "best", "worst")
+    return any(k in t for k in keywords)
+
 def _inject_spv_filter_if_needed(user_message: str, sql: str) -> str:
+    # Skip SPV narrowing for ranking-style questions
+    if _has_ranking_intent(user_message):
+        return sql
     spv = _detect_spv_from_text(user_message or "")
     if not spv:
         return sql
@@ -277,6 +290,9 @@ def _inject_cop_company_filter(user_message: str, sql: str) -> str:
     This keeps results correct even for templates without an SPV column.
     """
     if not _is_cop_sql(sql):
+        return sql
+    # Skip COP company-code narrowing for ranking-style questions (e.g., top/highest/lowest)
+    if _has_ranking_intent(user_message):
         return sql
     spv = _detect_spv_from_text(user_message or "")
     if not spv:
