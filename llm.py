@@ -471,35 +471,30 @@ def _detect_group_term(text: Optional[str]) -> Optional[str]:
     return None
 
 def _normalize_group_term(term: str) -> str:
-    """Normalize user-supplied subgroup names to DB canonical forms.
-    - Treat 'fee' and 'fees' as equivalent
-    - Normalize punctuation/hyphens/and vs '&'
-    - Map common aliases to canonical names provided by business
+    """Normalize user-supplied subgroup names to DB canonical forms with synonyms.
     """
-    base = (term or "").strip().lower()
-    base = base.replace("–", "-").replace("—", "-")
+    raw = (term or "").strip()
+    base = raw.lower().replace("–", "-").replace("—", "-")
     base = base.replace(" and ", " & ")
     base = " ".join(base.split())
-    # unify fees/fee suffix
     if base.endswith(" fees"):
         base = base[:-4] + " fee"
-    # alias map
     aliases = {
-        "professional fees": "professional fee",
-        "pima fee (incl. gst)": "pima fees (incl. gst)",
-        "pima fees": "pima fees (incl. gst)",
-        "pima fee": "pima fees (incl. gst)",
-        "travel & conveyance": "travelling & conveyance",
-        "traveling & conveyance": "travelling & conveyance",
-        "manpower off role": "manpower (off role)",
-        "toll/route operation/ambulance": "toll / route operation/ambulance",
-        "toll route operation ambulance": "toll / route operation/ambulance",
-        "other admin exp.": "other admin exp",
-        "it expense": "it expenses",
-        "insurance employee": "insurance - employee",
+        "professional fees": "Professional fee",
+        "pima fee (incl. gst)": "PIMA Fees (incl. GST)",
+        "pima fees": "PIMA Fees (incl. GST)",
+        "pima fee": "PIMA Fees (incl. GST)",
+        "travel & conveyance": "Travelling & Conveyance",
+        "traveling & conveyance": "Travelling & Conveyance",
+        "manpower off role": "Manpower (Off role)",
+        "toll/route operation/ambulance": "Toll / Route Operation/Ambulance",
+        "toll route operation ambulance": "Toll / Route Operation/Ambulance",
+        "other admin exp.": "Other Admin Exp",
+        "it expense": "IT Expenses",
+        "insurance employee": "Insurance - Employee",
     }
     if base in aliases:
-        base = aliases[base]
+        return aliases[base]
     canonical = {
         "civil maintenance": "Civil maintenance",
         "csr": "CSR",
@@ -524,8 +519,8 @@ def _normalize_group_term(term: str) -> str:
     }
     if base in canonical:
         return canonical[base]
-    # fallback: basic title case while preserving & and hyphens
-    words = [w.capitalize() if w not in {"&", "-", "/"} else w for w in base.split()]
+    # last resort: basic title case preserving & and punctuation
+    words = [w.capitalize() if w not in {"&", "-", "/"} else w for w in raw.split()]
     return " ".join(words)
 
 def _inject_cop_group_value_filter(user_message: str, sql: str) -> str:
