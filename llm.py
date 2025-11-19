@@ -440,11 +440,15 @@ def _detect_group_term(text: Optional[str]) -> Optional[str]:
     m = _re.search(r"['\"]([^'\"]{2,60})['\"]", t)
     if m:
         return m.group(1).strip()
-    # 2) Phrase ending with common group words (restrict to Expenses/Fees; avoid generic 'cost')
-    m = _re.search(r"\b([A-Za-z][A-Za-z &/\-]{1,60}(?:Expenses|Expense|Fees))\b", t, flags=_re.IGNORECASE)
+    # 2) Phrase ending with common group words (allow Expenses/Fees/Cost, but avoid generic 'plan vs actual cost')
+    m = _re.search(r"\b([A-Za-z][A-Za-z &/\-]{1,60}(?:Expenses|Expense|Fees|Cost|Costs))\b", t, flags=_re.IGNORECASE)
     if m:
         cand = m.group(1).strip()
         low = cand.lower()
+        if low in {"cost", "costs"}:
+            return None
+        if any(tok in low for tok in ("plan", "actual", "variance", "vs", "v/s")):
+            return None
         if any(mon in low for mon in ("january","february","march","april","may","june","july","august","september","october","november","december")):
             return None
         if _re.search(r"\b(?:fy|20\d{2})\b", low, flags=_re.IGNORECASE):
@@ -1499,6 +1503,20 @@ CASE C — No match:
       "spv with highest cost",
       "highest main group cost spv",
       "top spv by main group cost"
+    ]
+  }
+  ,{
+    "id": "cost_top_spv_by_subgroup",
+    "sql": "SELECT TOP ({limit}) pm.[Project - Code] AS spv, c.[Sub Group] AS sub_group, SUM(COALESCE(c.Actual,0)) AS actual_cost FROM sap_prod.dbo.COP_WSL_BUDGET_UNI AS c LEFT JOIN proddb.dbo.project_master AS pm ON pm.[SAP company codes] = c.RBUKRS WHERE c.[Date] >= '{start_date}' AND c.[Date] <= '{end_date}' AND c.[Sub Group] = '{sub_group}' GROUP BY pm.[Project - Code], c.[Sub Group] ORDER BY actual_cost DESC;",
+    "params": ["limit", "start_date", "end_date", "sub_group"],
+    "keywords": [
+      "which spv booked highest travel cost",
+      "highest travel cost spv",
+      "top spv travel cost",
+      "which spv has highest travel expenses",
+      "top spv by sub group cost",
+      "highest subgroup cost spv",
+      "travel expenses spv"
     ]
   }]
 
