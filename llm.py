@@ -61,7 +61,7 @@ def _detect_spv_from_text(text: Optional[str]) -> Optional[str]:
     GENERIC_TERMS = {
         'TRAFFIC','REVENUE','BUDGET','PLAN','ACTUAL','TARGET','VARIANCE','YOY','COMPARISON','COMPARE',
         'CLAIMS','CLAIM','EXEMPTION','COST','EXPENSE','EXPENSES','INSURANCE','DATA','REPORT','SUMMARY',
-        'YES','NO','OK','OKAY','PLEASE','THANKS','THANK','HELLO','HI','FOR','OF','HAVE','WHICH','INCREASING','TREND',
+        'YES','NO','OK','OKAY','PLEASE','THANKS','THANK','HELLO','HI','FOR','OF','HAVE','WHICH','INCREASING','TREND','BOOKED','TOP','HIGHEST','LOWEST','BY','IN','ON',
         'JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'
     }
     for pat in patterns:
@@ -352,8 +352,16 @@ def _should_prompt_company_code(user_message: str, sql: str) -> Optional[str]:
         return None
     if _has_rbukrs_filter(sql):
         return None
-    # Always prompt for company code for COP queries when SPV provided
-    return spv
+    # Prompt only if the detected SPV is a known code from project_master
+    try:
+        mapping = _get_spv_to_company_map()
+        normalized = _SPV_ALIAS_MAP.get(spv, spv)
+        if normalized in mapping:
+            return normalized
+        return None
+    except Exception:
+        # If mapping cannot be loaded, avoid prompting on possibly-generic tokens
+        return None
 
 def _classify_cop_dimension_from_text(text: Optional[str]) -> Optional[str]:
     """Return 'sub' if the user clearly asks subgroup/nature-wise, 'main' if main-group, else None."""
