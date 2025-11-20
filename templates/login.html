@@ -24,6 +24,15 @@
             </div>
             <button type="submit" class="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2">Login</button>
         </form>
+        <div class="my-6 flex items-center">
+            <div class="h-px w-full bg-slate-200"></div>
+            <span class="px-3 text-xs uppercase tracking-wider text-slate-400">Or</span>
+            <div class="h-px w-full bg-slate-200"></div>
+        </div>
+        <a href="{{ url_for('azure_login') }}" class="flex w-full items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2">
+            <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" alt="Microsoft" class="h-4 w-4">
+            <span>Continue with Azure</span>
+        </a>
     </div>
 </div>
 {% endblock %}

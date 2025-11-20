@@ -8,3 +8,5 @@ langchain-community
 langchain-ollama
 tabulate
 langchain_core
+authlib
+requests

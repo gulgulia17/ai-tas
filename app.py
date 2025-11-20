@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import json
 import os
@@ -28,6 +28,10 @@ from flask import (
     url_for,
     jsonify,
 )
+from authlib.jose import JsonWebKey, jwt
+import requests
+import secrets
+import base64
 from llm import chat_with_memory_by_session_id as llm_chat
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -38,6 +42,16 @@ IST = ZoneInfo("Asia/Kolkata")
 
 app = Flask(__name__)
 app.config.update(SECRET_KEY=SECRET_KEY, DATABASE=str(DATABASE_PATH))
+# --- Azure login stub (to be wired to Azure AD OIDC) ----------------------
+
+@app.route("/auth/azure/login")
+def azure_login():
+    """Redirect users to Azure AD login (stub).
+    Wire this to Azure OIDC by constructing the authorize URL with your tenant/client.
+    """
+    # Placeholder: in production, build the Azure authorize URL and redirect.
+    flash("Azure login is not yet configured. Please set up Azure OIDC.", "info")
+    return redirect(url_for("login"))
 
 
 # --- Database helpers -----------------------------------------------------
@@ -218,15 +232,15 @@ def get_recent_messages_for_context(
 
 def respond_small_talk(kind: Optional[str], time_context: Dict[str, str]) -> str:
     if kind == "gratitude":
-        return "Happy to help! Let me know what TAS insight you’d like to explore next."
+        return "Happy to help! Let me know what TAS insight youâ€™d like to explore next."
     if kind == "status":
-        return "I’m all set and ready to analyse your TAS data. What can I dig into for you?"
+        return "Iâ€™m all set and ready to analyse your TAS data. What can I dig into for you?"
     if kind == "time":
         current_time = time_context.get("current_time_ist")
         current_date = time_context.get("current_date_ist")
-        return f"In India it’s currently {current_time} on {current_date}. What TAS metric should we look at?"
+        return f"In India itâ€™s currently {current_time} on {current_date}. What TAS metric should we look at?"
     # greeting or default
-    return "Hello! I’m InteriseIQ. Ask me about traffic, revenue, exemptions, or costs across your projects."
+    return "Hello! Iâ€™m InteriseIQ. Ask me about traffic, revenue, exemptions, or costs across your projects."
 
 
 def format_for_metadata(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -234,7 +248,7 @@ def format_for_metadata(row: Dict[str, Any]) -> Dict[str, Any]:
     for key, value in row.items():
         serialized = make_json_serializable(value)
         if isinstance(value, (int, float)) and any(token in key.lower() for token in CURRENCY_KEYWORDS):
-            serialized = f"₹{value:,.2f}"
+            serialized = f"â‚¹{value:,.2f}"
         formatted[key] = serialized
     return formatted
 
@@ -540,7 +554,7 @@ def run_sql_rag(question: str) -> Tuple[str, Optional[Dict[str, Any]]]:
         # message text to display + metadata to help FE render quick buttons
         answer_text = q_text
         if opts:
-            # small inline hint — UI will also show buttons using metadata
+            # small inline hint â€” UI will also show buttons using metadata
             answer_text += "\n\n" + " / ".join(f"[{o}]" for o in opts)
 
         metadata = {
@@ -565,7 +579,7 @@ def run_sql_rag(question: str) -> Tuple[str, Optional[Dict[str, Any]]]:
                   "I couldn't find data for that just now."
         return message, None
 
-    # 6) Success — normalise payload to our UI metadata
+    # 6) Success â€” normalise payload to our UI metadata
     rows = result.get("rows")
     sanitized_rows = result.get("sanitized_rows") if isinstance(result.get("sanitized_rows"), list) else None
     answer = result.get("answer")
@@ -642,7 +656,7 @@ def run_llm_bridge(question: str, session_id: int) -> Tuple[str, Optional[Dict[s
         meta = ({"sql": sql_used} if sql_used else None)
         return (msg, meta)
 
-    # Format rows (₹ and % labeling preservation handled by columns)
+    # Format rows (â‚¹ and % labeling preservation handled by columns)
     serializable_rows = [format_for_metadata(r) for r in rows]
 
     columns = result.get("columns")
@@ -1125,7 +1139,7 @@ def set_api_key():
     # Persist to .env (best-effort)
     written, info = upsert_env_var(DOTENV_PATH, "API_KEY", api_key)
 
-    masked = api_key[:4] + "…" + api_key[-4:] if len(api_key) > 8 else "***"
+    masked = api_key[:4] + "â€¦" + api_key[-4:] if len(api_key) > 8 else "***"
     return jsonify({
         "status": "ok",
         "message": "API key updated" + (" and saved to .env" if written else " (memory only)") + ".",
@@ -1172,3 +1186,142 @@ def format_timestamp(value: Optional[str | datetime]) -> str:
 
 if __name__ == "__main__":
     app.run(debug=True)
+# --- Azure AD OIDC config -------------------------------------------------
+
+AZ_TENANT_ID = os.getenv("AZ_TENANT_ID")
+AZ_CLIENT_ID = os.getenv("AZ_CLIENT_ID")
+AZ_CLIENT_SECRET = os.getenv("AZ_CLIENT_SECRET")
+AZ_REDIRECT_URI = os.getenv("AZ_REDIRECT_URI") or "http://localhost:5000/auth/callback"
+
+def _azure_issuer() -> Optional[str]:
+    if not AZ_TENANT_ID:
+        return None
+    return f"https://login.microsoftonline.com/{AZ_TENANT_ID}/v2.0"
+
+def _azure_discovery() -> Optional[dict]:
+    iss = _azure_issuer()
+    if not iss:
+        return None
+    url = f"{iss}/.well-known/openid-configuration"
+    try:
+        resp = requests.get(url, timeout=10)
+        resp.raise_for_status()
+        return resp.json()
+    except Exception:
+        return None
+
+def _azure_jwks() -> Optional[dict]:
+    doc = _azure_discovery()
+    if not doc:
+        return None
+    jwks_uri = doc.get("jwks_uri")
+    if not jwks_uri:
+        return None
+    try:
+        resp = requests.get(jwks_uri, timeout=10)
+        resp.raise_for_status()
+        return resp.json()
+    except Exception:
+        return None
+
+def _b64url(n: int = 24) -> str:
+    return base64.urlsafe_b64encode(secrets.token_bytes(n)).decode().rstrip("=")
+
+# --- Auth helpers ---------------------------------------------------------
+
+def require_login(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get("id_token"):
+            return redirect(url_for("login"))
+        return view(*args, **kwargs)
+    return wrapped
+
+# --- Routes: Azure OIDC ---------------------------------------------------
+
+@app.route("/auth/azure/login")
+def azure_login():
+    """Redirect to Azure authorize endpoint."""
+    discovery = _azure_discovery()
+    authorize_url = discovery.get("authorization_endpoint") if discovery else None
+    if not (authorize_url and AZ_CLIENT_ID and _azure_issuer()):
+        flash("Azure OIDC is not configured. Set AZ_TENANT_ID, AZ_CLIENT_ID, AZ_CLIENT_SECRET.", "warning")
+        return redirect(url_for("login"))
+    state = _b64url()
+    nonce = _b64url()
+    session["oidc_state"] = state
+    session["oidc_nonce"] = nonce
+    params = {
+        "client_id": AZ_CLIENT_ID,
+        "response_type": "code",
+        "redirect_uri": AZ_REDIRECT_URI,
+        "response_mode": "query",
+        "scope": "openid email profile",
+        "state": state,
+        "nonce": nonce,
+    }
+    # query build
+    q = "&".join(f"{k}={requests.utils.quote(v)}" for k, v in params.items())
+    return redirect(f"{authorize_url}?{q}")
+
+@app.route("/auth/callback")
+def azure_callback():
+    """Handle Azure OIDC code exchange and ID token validation."""
+    code = request.args.get("code")
+    state = request.args.get("state")
+    if not code or not state or state != session.get("oidc_state"):
+        flash("Invalid login response.", "error")
+        return redirect(url_for("login"))
+    discovery = _azure_discovery()
+    token_url = discovery.get("token_endpoint") if discovery else None
+    if not (token_url and AZ_CLIENT_ID and AZ_CLIENT_SECRET):
+        flash("Azure OIDC token endpoint not configured.", "error")
+        return redirect(url_for("login"))
+    data = {
+        "client_id": AZ_CLIENT_ID,
+        "client_secret": AZ_CLIENT_SECRET,
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": AZ_REDIRECT_URI,
+    }
+    try:
+        resp = requests.post(token_url, data=data, timeout=10)
+        resp.raise_for_status()
+        token_set = resp.json()
+    except Exception as exc:
+        flash(f"Login failed: {exc}", "error")
+        return redirect(url_for("login"))
+
+    id_token = token_set.get("id_token")
+    if not id_token:
+        flash("No id_token received.", "error")
+        return redirect(url_for("login"))
+    jwks = _azure_jwks()
+    try:
+        claims = jwt.decode(id_token, JsonWebKey.import_key_set(jwks))
+        claims.validate_exp()
+        # Basic validations
+        if claims.get("aud") != AZ_CLIENT_ID:
+            raise ValueError("Invalid audience")
+        if session.get("oidc_nonce") and claims.get("nonce") != session.get("oidc_nonce"):
+            raise ValueError("Invalid nonce")
+    except Exception as exc:
+        flash(f"Token validation failed: {exc}", "error")
+        return redirect(url_for("login"))
+
+    # Establish session
+    session.pop("oidc_state", None)
+    session.pop("oidc_nonce", None)
+    session["id_token"] = id_token
+    session["user"] = {
+        "sub": claims.get("sub"),
+        "name": claims.get("name") or claims.get("preferred_username") or claims.get("email"),
+        "email": claims.get("email"),
+    }
+    return redirect(url_for("index"))
+
+@app.route("/auth/logout")
+def azure_logout():
+    session.clear()
+    flash("Signed out.", "info")
+    return redirect(url_for("login"))
