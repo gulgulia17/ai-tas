@@ -28,8 +28,15 @@ from flask import (
     url_for,
     jsonify,
 )
-from authlib.jose import JsonWebKey, jwt
-import requests
+try:
+    from authlib.jose import JsonWebKey, jwt
+except Exception:
+    JsonWebKey = None
+    jwt = None
+try:
+    import requests
+except Exception:
+    requests = None
 import secrets
 import base64
 from llm import chat_with_memory_by_session_id as llm_chat
