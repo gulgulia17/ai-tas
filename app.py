@@ -49,18 +49,7 @@ IST = ZoneInfo("Asia/Kolkata")
 
 app = Flask(__name__)
 app.config.update(SECRET_KEY=SECRET_KEY, DATABASE=str(DATABASE_PATH))
-# --- Azure login stub (to be wired to Azure AD OIDC) ----------------------
-
-@app.route("/auth/azure/login")
-def azure_login():
-    """Redirect users to Azure AD login (stub).
-    Wire this to Azure OIDC by constructing the authorize URL with your tenant/client.
-    """
-    # Placeholder: in production, build the Azure authorize URL and redirect.
-    flash("Azure login is not yet configured. Please set up Azure OIDC.", "info")
-    return redirect(url_for("login"))
-
-
+# (Azure OIDC route is defined later)
 # --- Database helpers -----------------------------------------------------
 
 def get_db() -> sqlite3.Connection:
