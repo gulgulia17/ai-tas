@@ -1180,8 +1180,6 @@ def format_timestamp(value: Optional[str | datetime]) -> str:
     return format_timestamp_value(value)
 
 
-if __name__ == "__main__":
-    app.run(debug=True)
 # --- Azure AD OIDC config -------------------------------------------------
 
 AZ_TENANT_ID = os.getenv("AZ_TENANT_ID")
@@ -1189,14 +1187,16 @@ AZ_CLIENT_ID = os.getenv("AZ_CLIENT_ID")
 AZ_CLIENT_SECRET = os.getenv("AZ_CLIENT_SECRET")
 AZ_REDIRECT_URI = os.getenv("AZ_REDIRECT_URI") or "http://localhost:5000/auth/callback"
 
+
 def _azure_issuer() -> Optional[str]:
     if not AZ_TENANT_ID:
         return None
     return f"https://login.microsoftonline.com/{AZ_TENANT_ID}/v2.0"
 
+
 def _azure_discovery() -> Optional[dict]:
     iss = _azure_issuer()
-    if not iss:
+    if not iss or not requests:
         return None
     url = f"{iss}/.well-known/openid-configuration"
     try:
@@ -1206,9 +1206,10 @@ def _azure_discovery() -> Optional[dict]:
     except Exception:
         return None
 
+
 def _azure_jwks() -> Optional[dict]:
     doc = _azure_discovery()
-    if not doc:
+    if not doc or not requests:
         return None
     jwks_uri = doc.get("jwks_uri")
     if not jwks_uri:
@@ -1220,10 +1221,10 @@ def _azure_jwks() -> Optional[dict]:
     except Exception:
         return None
 
+
 def _b64url(n: int = 24) -> str:
     return base64.urlsafe_b64encode(secrets.token_bytes(n)).decode().rstrip("=")
 
-# --- Auth helpers ---------------------------------------------------------
 
 def require_login(view):
     @wraps(view)
@@ -1231,9 +1232,9 @@ def require_login(view):
         if not session.get("id_token"):
             return redirect(url_for("login"))
         return view(*args, **kwargs)
+
     return wrapped
 
-# --- Routes: Azure OIDC ---------------------------------------------------
 
 @app.route("/auth/azure/login")
 def azure_login():
@@ -1241,7 +1242,10 @@ def azure_login():
     discovery = _azure_discovery()
     authorize_url = discovery.get("authorization_endpoint") if discovery else None
     if not (authorize_url and AZ_CLIENT_ID and _azure_issuer()):
-        flash("Azure OIDC is not configured. Set AZ_TENANT_ID, AZ_CLIENT_ID, AZ_CLIENT_SECRET.", "warning")
+        flash(
+            "Azure OIDC is not configured. Set AZ_TENANT_ID, AZ_CLIENT_ID, AZ_CLIENT_SECRET.",
+            "warning",
+        )
         return redirect(url_for("login"))
     state = _b64url()
     nonce = _b64url()
@@ -1256,9 +1260,9 @@ def azure_login():
         "state": state,
         "nonce": nonce,
     }
-    # query build
     q = "&".join(f"{k}={requests.utils.quote(v)}" for k, v in params.items())
     return redirect(f"{authorize_url}?{q}")
+
 
 @app.route("/auth/callback")
 def azure_callback():
@@ -1270,7 +1274,7 @@ def azure_callback():
         return redirect(url_for("login"))
     discovery = _azure_discovery()
     token_url = discovery.get("token_endpoint") if discovery else None
-    if not (token_url and AZ_CLIENT_ID and AZ_CLIENT_SECRET):
+    if not (token_url and AZ_CLIENT_ID and AZ_CLIENT_SECRET and requests):
         flash("Azure OIDC token endpoint not configured.", "error")
         return redirect(url_for("login"))
     data = {
@@ -1289,14 +1293,18 @@ def azure_callback():
         return redirect(url_for("login"))
 
     id_token = token_set.get("id_token")
-    if not id_token:
+    if not id_token or not jwt or not JsonWebKey:
         flash("No id_token received.", "error")
         return redirect(url_for("login"))
+
     jwks = _azure_jwks()
+    if not jwks:
+        flash("Unable to fetch Azure signing keys.", "error")
+        return redirect(url_for("login"))
+
     try:
         claims = jwt.decode(id_token, JsonWebKey.import_key_set(jwks))
         claims.validate_exp()
-        # Basic validations
         if claims.get("aud") != AZ_CLIENT_ID:
             raise ValueError("Invalid audience")
         if session.get("oidc_nonce") and claims.get("nonce") != session.get("oidc_nonce"):
@@ -1305,19 +1313,25 @@ def azure_callback():
         flash(f"Token validation failed: {exc}", "error")
         return redirect(url_for("login"))
 
-    # Establish session
     session.pop("oidc_state", None)
     session.pop("oidc_nonce", None)
     session["id_token"] = id_token
     session["user"] = {
         "sub": claims.get("sub"),
-        "name": claims.get("name") or claims.get("preferred_username") or claims.get("email"),
+        "name": claims.get("name")
+        or claims.get("preferred_username")
+        or claims.get("email"),
         "email": claims.get("email"),
     }
     return redirect(url_for("index"))
+
 
 @app.route("/auth/logout")
 def azure_logout():
     session.clear()
     flash("Signed out.", "info")
     return redirect(url_for("login"))
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
