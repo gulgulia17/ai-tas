@@ -1293,6 +1293,11 @@ def azure_callback():
         flash(f"Login failed: {exc}", "error")
         return redirect(url_for("login"))
 
+    if token_set.get("error"):
+        description = token_set.get("error_description") or token_set["error"]
+        flash(f"Azure token error: {description}", "error")
+        return redirect(url_for("login"))
+
     id_token = token_set.get("id_token")
     if not id_token or not jwt or not JsonWebKey:
         flash("No id_token received.", "error")
