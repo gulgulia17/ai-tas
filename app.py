@@ -1283,6 +1283,7 @@ def azure_callback():
         "grant_type": "authorization_code",
         "code": code,
         "redirect_uri": AZ_REDIRECT_URI,
+        "scope": "openid email profile",
     }
     try:
         resp = requests.post(token_url, data=data, timeout=10)
