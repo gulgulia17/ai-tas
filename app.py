@@ -1300,7 +1300,11 @@ def azure_callback():
 
     id_token = token_set.get("id_token")
     if not id_token or not jwt or not JsonWebKey:
-        flash("No id_token received.", "error")
+        app.logger.error("Azure token response missing id_token. Keys: %s", list(token_set.keys()))
+        flash(
+            "No id_token received from Azure. Ensure the app registration grants OpenID scopes.",
+            "error",
+        )
         return redirect(url_for("login"))
 
     jwks = _azure_jwks()
