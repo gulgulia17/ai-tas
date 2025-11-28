@@ -1289,6 +1289,7 @@ def azure_callback():
         resp = requests.post(token_url, data=data, timeout=10)
         resp.raise_for_status()
         token_set = resp.json()
+        print(token_set)
     except Exception as exc:
         flash(f"Login failed: {exc}", "error")
         return redirect(url_for("login"))
